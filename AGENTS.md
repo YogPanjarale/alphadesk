@@ -10,6 +10,7 @@ Read these before changing anything:
 1. `docs/SPEC.md`: what we're building and the decisions already made. Don't reopen them.
 2. `docs/PLAN.md`: the work packages (WPs) and when each one counts as done.
 3. `alphadesk/models.py`: the shared data models.
+4. `docs/TEAM_NOTES.md`: open decisions, known problems, and how to use the packages already built. Add to it when you find something the team should know.
 
 ## How to take a task
 

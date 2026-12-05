@@ -9,6 +9,7 @@ Intro to LLM · Assignment 2 (App Development) · due before 14 December.
 | [docs/SPEC.md](docs/SPEC.md) | What we're building: decisions, agents, pages, data models, evaluation, demo |
 | [docs/PLAN.md](docs/PLAN.md) | 12 sessions of work packages. Write your name next to a package when you take it. |
 | [docs/research/](docs/research/) | Research notes from session 1 (R1–R6) |
+| [docs/TEAM_NOTES.md](docs/TEAM_NOTES.md) | Open decisions, known problems, and how to use what's already built. Read before taking a package. |
 | [AGENTS.md](AGENTS.md) | Rules for coding agents (and humans): take one work package, the hard rules, when it counts as done |
 
 ## Quick start
