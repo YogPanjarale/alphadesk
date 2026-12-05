@@ -27,7 +27,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | 1A | Read SPEC.md together. Get a Groq key for everyone. **Freeze the data models** (SPEC §7, `models.py`). | Models agreed; everyone's `.env` works |
 | 1B | Flask app skeleton: fund blueprint `/` and Seller Sim blueprint `/seller`, a base Tailwind + HTMX layout, the SQLite database | `flask run` shows both empty platforms with the shared layout |
 | 1C | Research R1 (property) and R2 (local businesses) | `docs/research/R1.md` and `R2.md` written |
-| 1D (Rushil) | Research R3 (peer-to-peer marketplaces: electronics, cars, bikes) | `docs/research/R3.md` written |
+| ✅ 1D (Rushil) | Research R3 (peer-to-peer marketplaces: electronics, cars, bikes) | `docs/research/R3.md` written |
 | 1E | Research R4 (valuation) and R6 (market feeds). Write a short note for R5 (auto-buy). | `R4.md`, `R5.md` and `R6.md` written |
 
 ### Session 2: data and channels
