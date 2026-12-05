@@ -13,6 +13,11 @@ class Config:
     LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
     LLM_API_KEY = os.getenv("LLM_API_KEY", "")
     LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+    # eBay Browse API for the electronics plug-in (WP 2A). Empty = use the saved snapshot.
+    EBAY_CLIENT_ID = os.getenv("EBAY_CLIENT_ID", "")
+    EBAY_CLIENT_SECRET = os.getenv("EBAY_CLIENT_SECRET", "")
+    EBAY_ENV = os.getenv("EBAY_ENV", "production")  # production | sandbox
+    EBAY_MARKETPLACE_ID = os.getenv("EBAY_MARKETPLACE_ID", "EBAY_US")
 
 
 ASSET_TYPES = ["property", "business", "electronics", "car", "bike", "other"]
