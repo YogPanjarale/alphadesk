@@ -34,7 +34,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | WP | Build | Done when |
 |---|---|---|
 | ✅ 2A (Rushil) | Lead plug-in interface, plus the **electronics** plug-in (live source if allowed, else a saved snapshot) | Returns `Lead`s, including a planted "$2,000 MacBook at $1,000" |
-| 2B | **Property** and **cars** plug-ins | Both return valid `Lead`s |
+| ✅ 2B (Rushil) | **Property** and **cars** plug-ins | Both return valid `Lead`s |
 | 2C | Message channel interface and `DummyChannel`, backed by the message table | Unit test: a sent message is received on the other side |
 | 2D | Seller Sim shell: contact list, thread view, a human can reply | A teammate can read and answer a message as a seller |
 | 2E | Market news and price ingestion (live feed + snapshot) | Prices and headlines stored for the watched assets |

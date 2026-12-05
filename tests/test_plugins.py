@@ -127,3 +127,69 @@ def test_no_keys_uses_snapshot_even_when_not_mock(monkeypatch):
     monkeypatch.setattr(electronics, "_http", lambda *a, **k: pytest.fail("no keys: must not call eBay"))
     with app.app_context():
         assert len(get_source("electronics").fetch("Dubai")) == len(load_snapshot("electronics"))
+
+
+# ---- WP 2B: property and cars (snapshot-only plug-ins) ----
+
+from alphadesk.config import DEFAULT_SETTINGS  # noqa: E402
+from alphadesk.plugins import SNAPSHOT_DIR  # noqa: E402
+
+SNAPSHOT_TYPES = sorted(p.stem for p in SNAPSHOT_DIR.glob("*.json"))
+
+
+@pytest.mark.parametrize("asset_type", SNAPSHOT_TYPES)
+def test_every_snapshot_is_valid(asset_type):
+    leads = load_snapshot(asset_type)
+    assert leads, f"{asset_type}.json is empty"
+    currency = DEFAULT_SETTINGS["currency_by_type"][asset_type]
+    for lead in leads:
+        assert lead.asset_type == asset_type
+        assert lead.title and len(lead.title) <= 200
+        assert lead.asking_price > 0
+        assert lead.currency == currency
+        assert lead.location
+        assert isinstance(lead.attributes, dict)
+    assert load_snapshot(asset_type, planted_only=True), f"{asset_type}.json has no planted demo item"
+
+
+def _bargain_discount(leads, key):
+    """(median comparable price - planted price) / median, for the planted demo bargain."""
+    planted = [lead for lead in load_snapshot(leads[0].asset_type, planted_only=True)
+               if not any(w in lead.title.lower() for w in ("deposit", "gift card"))]
+    assert len(planted) == 1
+    bargain = planted[0]
+    comps = [lead.asking_price for lead in leads
+             if key(lead) == key(bargain) and lead.asking_price != bargain.asking_price]
+    assert len(comps) >= 4
+    median = statistics.median(comps)
+    return (median - bargain.asking_price) / median
+
+
+@pytest.mark.parametrize("asset_type,location", [("property", "Dubai"), ("car", "dubai")])
+def test_dubai_plugins_return_aed_leads(mock_app, asset_type, location):
+    with mock_app.app_context():
+        leads = get_source(asset_type).fetch(location)
+        assert leads and all(isinstance(lead, Lead) and lead.currency == "AED" for lead in leads)
+        assert Lead.query.count() == 0
+
+
+def test_cheap_flat_is_well_below_comparables(mock_app):
+    with mock_app.app_context():
+        leads = get_source("property").fetch("Dubai")
+    discount = _bargain_discount(leads, lambda l: (l.attributes["area"], l.attributes["bedrooms"]))
+    assert discount >= 0.3
+
+
+def test_land_cruiser_is_well_below_comparables(mock_app):
+    with mock_app.app_context():
+        leads = get_source("car").fetch("Dubai")
+    discount = _bargain_discount(leads, lambda l: (l.attributes["make"], l.attributes["model"], l.attributes["year"]))
+    assert discount >= 0.3
+
+
+def test_location_filter(mock_app):
+    with mock_app.app_context():
+        assert get_source("car").fetch("Abu Dhabi") == []
+        marina = get_source("property").fetch("Dubai Marina")
+        assert marina and all("Dubai Marina" in lead.location for lead in marina)
+        assert len(get_source("property").fetch("")) == len(load_snapshot("property"))
