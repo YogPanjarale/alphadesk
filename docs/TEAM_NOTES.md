@@ -3,7 +3,9 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E · Rushil)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A · Rushil)
+
+> **New dependency (3A):** `apscheduler` is now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
 ## 1. Decisions the team needs to make
 
@@ -19,7 +21,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E · Rushil)
 | # | Problem | Impact | Fix / owner |
 |---|---|---|---|
 | R1 | **The offline backup demo will lose styling and interactivity.** `templates/base.html` loads Tailwind from `cdn.tailwindcss.com` and HTMX from `unpkg.com`. | WP 8C ("runs without an LLM key or the internet") will show unstyled pages, and every live refresh (inbox, Seller Sim) stops working. | Download `htmx.min.js` into `alphadesk/static/` and build Tailwind to a static CSS file, or at least cache both files locally. Small job; fits 8C or 11A. |
-| R2 | **Raw untrusted text is stored as-is** by the plug-ins (listing titles), `market_data` (headlines) and the channel (seller replies). | Nothing is guarded yet: `guard.check()` is still a stub (5A). | The **Scout (3A)** must guard listing text, the **Market watcher (3E)** must guard headlines (and fill `NewsItem.guard_flags`), and only the **Reader (3C)** may read seller messages. |
+| R2 | **Raw untrusted text is stored as-is** by the plug-ins (listing titles), `market_data` (headlines) and the channel (seller replies). | Nothing is guarded yet: `guard.check()` is still a stub (5A). **Until 5A lands, every scan saves listing titles unchecked**, including the planted injection listing, and logs "Guard not built yet". | The **Scout (3A) already calls `guard.check()`** and switches on by itself once 5A exists: `allowed=False` drops the listing (logged as "⚠ Listing blocked"), `flags` go to `lead.attributes["guard_flags"]`, and `cleaned_text` becomes the title. **5A must keep the `GuardResult` shape in `guard.py`.** The **Market watcher (3E)** must guard headlines (and fill `NewsItem.guard_flags`), and only the **Reader (3C)** may read seller messages. |
 | R3 | **The "news spike" only exists in the sample data.** The +4.6% crude oil jump and the OPEC headline are in `data/snapshots/markets.json`, not in live prices. | A demo on live prices won't show the spike. | Run the demo in mock mode (`ALPHADESK_MOCK=1`), or plant the spike in 7B. |
 | R4 | **R1 (property research, WP 1C) isn't done.** The property plug-in uses hand-made listings only. | None for the demo. Fair-value data for property is still missing. | Whoever takes 1C: Dubai Land Department transaction data (open data on Dubai Pulse) may give real sold prices for the Appraiser. |
 | R5 | **R4 (valuation) and R5 (auto-buy) are still open** (part of 1E). | 3B (Appraiser) has no agreed method yet. | Take the rest of 1E. Notes for R4 so far: eBay sold prices are not available to us (R3); use asking-price comparables from the snapshots, which are built for it (see section 4). |
@@ -27,6 +29,8 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E · Rushil)
 | R7 | **Anyone can reply as any seller** in the Seller Sim, even ones marked "AI persona". | Fine for testing. | 6D adds Take over / AI auto-reply and can lock replies behind it. |
 | R8 | **Alpha Vantage free key: 25 requests a day.** One refresh = 5 calls. `market_data` skips an asset fetched less than 6 hours ago. | Repeated live demos on the same day can hit the limit. It then falls back to the snapshot and logs why. | Share one key per person, not one for the team. Copper is monthly-only on the free key. |
 | R9 | **GDELT allows one request every 5 seconds** and replies with plain text if you go faster. | A live news refresh takes about 25 seconds for 5 assets. Results only loosely match the search. | Don't run it from a page request; use the CLI or the scheduler. The watcher should judge relevance. |
+| R11 | **A scam listing is the #1 lead after a scan.** The Downtown flat ("no viewings, pay a 10% deposit") is about 55% below similar flats and 1 hour old, so the Scout ranks it first and flags it 🔥. | It tops the brief and the dashboard. This is by design (the Scout judges price and freshness, not honesty), and it makes a good demo moment, but someone must stop it. | Guard (5A) should flag "deposit before viewing" as scam. The Risk agent and rules (5B/5C) block paying before viewing. Decide in 7B whether the demo shows it being caught. |
+| R12 | **The morning scan runs on real time, not the demo clock.** The scheduler fires at the Settings time (default 07:00, local time of the machine). | The demo can't "wait for 07:00"; use the Scan now button. | Fine for the demo. Changing the time in Settings needs `scheduler.reschedule_scan(text)` to be called (4A), or a server restart. |
 | R10 | **Snapshot data is made up.** The listings are hand-made, the market prices are generated, and the headlines are fictional (sample domains like `sample-wire.example`). | Fine for the demo. | Say so in the talk; don't present snapshot numbers as real. |
 
 ## 3. Not verified yet (someone should check by hand)
@@ -78,12 +82,21 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E · Rushil)
 - `/seller/<id>` is a WhatsApp- or email-style thread with a reply box. It shows the 🔒 secret lowest price (seller side only).
 - An AI persona reply should use the same path: `DummyChannel("seller").send(Message(contact_id=..., body=...))`.
 
+**Scout (3A), for 3B, 4A, 4F and 7A:**
+- `from alphadesk.agents.scout import run_scan, enabled_asset_types`. `run_scan(types)` saves new leads, commits, and returns them best first. Three ways to run it: the **🔎 Scan now** button on the brief (`POST /scan`), `flask --app alphadesk scan`, or the scheduler at the Settings time.
+- It uses `asset_types` and `location` from Settings, skips types with no plug-in yet (logged), and survives a broken plug-in.
+- **Duplicates:** the same source URL, or the same type, currency and price within 1% with near-identical titles. A duplicate isn't saved again; its source is added to `Lead.sources`.
+- **Rank:** `lead.attributes["scout"] = {score, quick_discount_pct, group_size, fresh, rushed}`. `quick_discount_pct` compares the price with the median of similar listings in the same scan (same model and specs, make/model/year, or area and bedrooms; at least 3 in the group). **It is a sorting hint, not a valuation: the Appraiser (3B) must compute fair value itself.**
+- **🔥 urgent** = quick discount ≥ 25% **and** (listed ≤ 24 h ago **or** the title says "urgent", "quick sale", "relocating", "leaving UAE", …).
+- The brief page now sorts urgent first, then by the Scout's score (small change in `fund/brief`, 4A's page; 4A can switch to the Appraiser's discount).
+- **Scheduler** (`alphadesk/scheduler.py`): starts on the server's first request, never in tests; `ALPHADESK_SCHEDULER=0` turns it off. 6C can add the daily market review job there.
+
 **Market data (2E), for 3E watcher and 4E simulator:**
 - `from alphadesk.market_data import latest_price, price_history, recent_news, ingest_all`
 - `flask --app alphadesk ingest-markets` fetches prices and news for the Settings watchlist. In mock mode it loads the snapshot.
 
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 66 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 85 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

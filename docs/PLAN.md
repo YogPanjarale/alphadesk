@@ -44,7 +44,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 ### Session 3: agents v1
 | WP | Build | Done when |
 |---|---|---|
-| 3A | **Scout**: runs all plug-ins, removes duplicates, ranks, flags urgent leads. "Scan now" and the 07:00 schedule. | One scan fills the leads table |
+| ✅ 3A (Rushil) | **Scout**: runs all plug-ins, removes duplicates, ranks, flags urgent leads. "Scan now" and the 07:00 schedule. | One scan fills the leads table |
 | 3B | **Appraiser** v1: comparables, fair value, discount, confidence, plus a knowledge graph of comparables | The planted MacBook shows about 50% below fair value |
 | 3C | **Closer** v1 (opening message) and **Reader** v1 (structured `SellerReply` only) | A draft opening message is created for a lead |
 | 3D | **Seller personas**: the 6 AI personas, each with a secret lowest price | Each persona replies in its own style |

@@ -1,17 +1,35 @@
 {% extends "fund/layout.html" %}
 {% from "_macros.html" import todo, page_title %}
 {% block content %}
-{{ page_title("Morning brief", "New leads from the Scout, sorted by urgency and discount") }}
+<div class="flex items-start justify-between gap-4">
+  {{ page_title("Morning brief", "New leads from the Scout, sorted by urgency and discount") }}
+  <form method="post" action="{{ url_for('fund.scan_now') }}">
+    <button class="bg-slate-900 text-white rounded-lg px-4 py-2 text-sm hover:bg-slate-700">🔎 Scan now</button>
+  </form>
+</div>
+{% if scanned is not none %}
+  <p class="mb-4 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">
+    ✓ Scan finished: {{ scanned }} new lead{{ "" if scanned == 1 else "s" }}{% if urgent %}, {{ urgent }} 🔥 urgent{% endif %}.
+  </p>
+{% endif %}
 {% if leads %}
   <div class="grid gap-3">
   {% for l in leads %}
-    <a href="{{ url_for('fund.lead', lead_id=l.id) }}" class="bg-white rounded-xl p-4 shadow-sm flex justify-between hover:shadow">
-      <span>{% if l.urgent %}🔥 <span class="sr-only">Urgent</span>{% endif %}{{ l.title }} <span class="text-slate-400 text-sm">· {{ l.asset_type }}</span></span>
-      <span class="font-mono">{{ "{:,.0f}".format(l.asking_price) }} {{ l.currency }}</span>
+    {% set qd = ((l.attributes or {}).get("scout") or {}).get("quick_discount_pct") %}
+    <a href="{{ url_for('fund.lead', lead_id=l.id) }}" class="bg-white rounded-xl p-4 shadow-sm flex justify-between gap-4 hover:shadow">
+      <span>
+        {% if l.urgent %}<span title="Urgent">🔥</span> <span class="sr-only">Urgent</span>{% endif %}{{ l.title }}
+        <span class="text-slate-400 text-sm">· {{ l.asset_type }}{% if l.location %} · {{ l.location }}{% endif %}</span>
+        {% if qd and qd > 0 %}
+          <span class="ml-1 text-xs bg-emerald-50 text-emerald-700 rounded px-1.5" title="Scout's quick estimate vs similar listings in this scan; the Appraiser gives the real valuation">
+            ~{{ "%.0f"|format(qd) }}% below similar</span>
+        {% endif %}
+      </span>
+      <span class="font-mono shrink-0">{{ "{:,.0f}".format(l.asking_price) }} {{ l.currency }}</span>
     </a>
   {% endfor %}
   </div>
 {% else %}
-  {{ todo("3A + 4A", "No leads yet. The Scout fills this page; Pursue / Watch / Dismiss buttons come with the page.") }}
+  {{ todo("3A + 4A", "No leads yet. Click Scan now, or wait for the morning scan. Pursue / Watch / Dismiss buttons come with the page (4A).") }}
 {% endif %}
 {% endblock %}

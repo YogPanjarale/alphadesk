@@ -22,6 +22,18 @@ def create_app(config: dict | None = None) -> Flask:
 
     market_data.register_cli(app)
 
+    from . import scheduler  # WP 3A: morning scan at the time in Settings
+
+    scheduler.init_app(app)
+
+    @app.cli.command("scan")
+    def scan():
+        """Run the Scout once now, like the "Scan now" button (WP 3A)."""
+        from .agents.scout import enabled_asset_types, run_scan
+
+        new = run_scan(enabled_asset_types())
+        print(f"{len(new)} new leads, {sum(lead.urgent for lead in new)} urgent.")
+
     @app.cli.command("init-db")
     def init_db():
         """Create the tables and the default settings."""

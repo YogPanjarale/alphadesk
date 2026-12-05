@@ -1,5 +1,5 @@
 """Fund platform (/). Each page is a shell; the work package that fills it is shown on the page."""
-from flask import Blueprint, abort, render_template
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 
 from ..models import Contact, Criterion, Deal, Event, Lead, Message, Rule, Setting, Suggestion, Valuation, db
 
@@ -42,7 +42,19 @@ def dashboard():
 @bp.route("/brief")
 def brief():
     leads = Lead.query.filter(Lead.status != "dismissed").order_by(Lead.urgent.desc(), Lead.first_seen.desc()).all()
-    return render_template("fund/brief.html", leads=leads)
+    # Urgent first, then the Scout's rank (WP 3A). 4A can switch to the Appraiser's discount once it exists.
+    leads.sort(key=lambda l: (not l.urgent, -((l.attributes or {}).get("scout") or {}).get("score", 0)))
+    return render_template("fund/brief.html", leads=leads, scanned=request.args.get("scanned", type=int),
+                           urgent=request.args.get("urgent", type=int))
+
+
+@bp.route("/scan", methods=["POST"])
+def scan_now():
+    """The "Scan now" button (WP 3A): run the Scout on the asset types ticked in Settings."""
+    from ..agents.scout import enabled_asset_types, run_scan
+
+    new = run_scan(enabled_asset_types())
+    return redirect(url_for("fund.brief", scanned=len(new), urgent=sum(lead.urgent for lead in new)))
 
 
 @bp.route("/leads/<int:lead_id>")

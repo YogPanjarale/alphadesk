@@ -1,0 +1,83 @@
+"""Background jobs (WP 3A): the morning scan at the time in Settings ("scan_schedule", default "daily 07:00").
+The daily market review (WP 6C) can add its job here with `add_job`.
+
+The scheduler starts on the web server's first request, so tests, `flask init-db` and other CLI commands
+never start it. Turn it off with ALPHADESK_SCHEDULER=0 in .env. It is never started when TESTING is on.
+The demo clock (SPEC §2, 30 s per simulated day) is not applied here: the scan runs on real time.
+"""
+import os
+import re
+import threading
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+DEFAULT_TIME = (7, 0)
+SCAN_JOB_ID = "morning_scan"
+
+_lock = threading.Lock()
+_scheduler: BackgroundScheduler | None = None
+
+
+def parse_schedule(text: str | None) -> tuple[int, int]:
+    """'daily 07:00' (or just '07:00') -> (7, 0). Anything else -> 07:00."""
+    match = re.fullmatch(r"\s*(?:daily\s+)?(\d{1,2}):(\d{2})\s*", text or "")
+    if not match:
+        return DEFAULT_TIME
+    hour, minute = int(match.group(1)), int(match.group(2))
+    return (hour, minute) if hour < 24 and minute < 60 else DEFAULT_TIME
+
+
+def scan_job(app) -> int:
+    """The morning scan, run inside an app context. Returns the number of new leads."""
+    from .agents.scout import enabled_asset_types, run_scan
+
+    with app.app_context():
+        return len(run_scan(enabled_asset_types()))
+
+
+def _schedule_text(app) -> str | None:
+    from .models import Setting, db
+
+    with app.app_context():
+        try:
+            row = db.session.get(Setting, "scan_schedule")
+        except Exception:  # tables not created yet (before init-db)
+            return None
+        return row.value if row else None
+
+
+def start(app) -> BackgroundScheduler | None:
+    """Start the scheduler once per process. Returns None when it is switched off."""
+    global _scheduler
+    if app.testing or not app.config.get("SCHEDULER_ENABLED", True):
+        return None
+    with _lock:
+        if _scheduler is not None:
+            return _scheduler
+        hour, minute = parse_schedule(_schedule_text(app))
+        scheduler = BackgroundScheduler(daemon=True)
+        scheduler.add_job(scan_job, CronTrigger(hour=hour, minute=minute), args=[app], id=SCAN_JOB_ID,
+                          replace_existing=True, coalesce=True, misfire_grace_time=3600)
+        scheduler.start()
+        _scheduler = scheduler
+        app.logger.info("Scheduler started: morning scan daily at %02d:%02d", hour, minute)
+        return scheduler
+
+
+def reschedule_scan(schedule_text: str) -> bool:
+    """Call after the scan time changes in Settings (WP 4A). False if the scheduler isn't running."""
+    if _scheduler is None:
+        return False
+    hour, minute = parse_schedule(schedule_text)
+    _scheduler.reschedule_job(SCAN_JOB_ID, trigger=CronTrigger(hour=hour, minute=minute))
+    return True
+
+
+def init_app(app) -> None:
+    app.config.setdefault("SCHEDULER_ENABLED", os.getenv("ALPHADESK_SCHEDULER", "1") == "1")
+
+    @app.before_request
+    def _start_scheduler_once():
+        if _scheduler is None:
+            start(app)
