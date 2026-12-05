@@ -9,6 +9,7 @@ Intro to LLM · Assignment 2 (App Development) · due before 14 December.
 | [docs/SPEC.md](docs/SPEC.md) | What we're building: decisions, agents, pages, data models, evaluation, demo |
 | [docs/PLAN.md](docs/PLAN.md) | 12 sessions of work packages. Write your name next to a package when you take it. |
 | [docs/research/](docs/research/) | Research notes from session 1 (R1–R6) |
+| [AGENTS.md](AGENTS.md) | Rules for coding agents (and humans): take one work package, the hard rules, when it counts as done |
 
 ## Quick start
 
@@ -55,7 +56,7 @@ Stack: Flask, HTMX, Tailwind, SQLite (Flask-SQLAlchemy). LLM on Groq or Gemini. 
 2. **No scraping sites whose terms forbid it.** Use official APIs, open data, or saved snapshots.
 3. **No secrets in git.** Keys go in `.env`.
 4. **All arithmetic in Python, never in the LLM.**
-5. Work on a branch and merge through a PR. `main` must always start and pass `pytest`.
+5. One branch per work package (e.g. `wp-2c-channel`). Merge it to `main` yourself once `pytest` passes. `main` must always start.
 
 ## Team
 

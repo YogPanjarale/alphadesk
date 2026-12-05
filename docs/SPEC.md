@@ -31,6 +31,12 @@ No agent ever acts alone. Rules written by an AI and enforced by code can veto a
 | 12 | Evaluation | The measures in §9 |
 | 13 | Timeline | **12 sessions**, finishing before 14 December (see PLAN.md) |
 | 14 | Visuals | The **Dashboard is the home screen**. A separate **Workflow** page draws the multi-agent system as a live node graph (Cytoscape.js), and a compact version sits on the dashboard. |
+| 15 | LLM | **Groq** (Llama 3.3 70B), through `llm.py` |
+| 16 | Market | **Mixed**: property, cars, bikes and local businesses in **Dubai (AED)**; electronics, "other" and markets **global (USD)** |
+| 17 | Name | **AlphaDesk** |
+| 18 | Git | One branch per work package (e.g. `wp-2c-channel`), **self-merge** to `main` once `pytest` passes |
+| 19 | Time in the sim | A **demo clock**: one simulated day = 30 seconds, so follow-ups and expiries show live. Configurable. |
+| 20 | Starting rulebook | **Minimal**: fund policy limits plus "never pay before viewing". The Risk agent writes the rest, live. |
 
 ## 3. Two platforms
 

@@ -21,6 +21,10 @@ ASSET_TYPES = ["property", "business", "electronics", "car", "bike", "other"]
 DEFAULT_SETTINGS = {
     "asset_types": ASSET_TYPES,
     "location": "Dubai",
+    # Mixed market: local assets in Dubai (AED), electronics / other / markets global (USD)
+    "currency_by_type": {"property": "AED", "car": "AED", "bike": "AED", "business": "AED",
+                         "electronics": "USD", "other": "USD", "markets": "USD"},
+    "demo_clock_seconds_per_day": 30,  # one simulated day = 30 s, so follow-ups and expiries show live
     "scan_schedule": "daily 07:00",
     "trust_level": 1,  # 0 suggest · 1 approve each · 2 auto first contact · 3 autonomous
     "fund_policy": {

@@ -6,12 +6,25 @@ Each session lists **work packages**. Packages within a session don't depend on 
 
 **Checkpoint rule:** the whole demo (SPEC §10) must run end to end by the **end of session 8**. Sessions 9–12 are for testing, evaluation and presenting only.
 
+## Open decisions
+
+| Decision | When |
+|---|---|
+| Review and freeze the data models in `models.py` | Session 1 (1A) |
+| Sources per asset type; valuation method per type; market feeds | From research R1–R6, end of session 1 |
+| The Closer's default negotiation tactics (opening %, concession speed, walk-away) | Before 5D / 6A |
+| Each persona's secret lowest price and exact behaviour | 3D |
+| Demo scenario details (which items, which prices) | 7B |
+| Who presents which part of the 5-minute talk | Before session 11 |
+
+Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk, branch per package with self-merge, the demo clock, a minimal starting rulebook (SPEC §2).
+
 ## Phase 1 · Foundations (sessions 1–2)
 
 ### Session 1: kickoff, skeleton, research
 | WP | Build | Done when |
 |---|---|---|
-| 1A | Read SPEC.md together. Pick the LLM provider. **Freeze the data models** (SPEC §7). | Models agreed and written into `models.py` |
+| 1A | Read SPEC.md together. Get a Groq key for everyone. **Freeze the data models** (SPEC §7, `models.py`). | Models agreed; everyone's `.env` works |
 | 1B | Flask app skeleton: fund blueprint `/` and Seller Sim blueprint `/seller`, a base Tailwind + HTMX layout, the SQLite database | `flask run` shows both empty platforms with the shared layout |
 | 1C | Research R1 (property) and R2 (local businesses) | `docs/research/R1.md` and `R2.md` written |
 | 1D | Research R3 (peer-to-peer marketplaces: electronics, cars, bikes) | `docs/research/R3.md` written |
