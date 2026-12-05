@@ -1,0 +1,13 @@
+{% macro todo(wp, text) -%}
+<div class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center text-slate-500">
+  <p class="font-medium">{{ text }}</p>
+  <p class="text-sm mt-1">Built in work package <span class="font-mono bg-slate-200 px-1.5 rounded">{{ wp }}</span> · see docs/PLAN.md</p>
+</div>
+{%- endmacro %}
+
+{% macro page_title(title, subtitle="") -%}
+<div class="mb-6">
+  <h1 class="text-2xl font-semibold">{{ title }}</h1>
+  {% if subtitle %}<p class="text-slate-500 mt-1">{{ subtitle }}</p>{% endif %}
+</div>
+{%- endmacro %}

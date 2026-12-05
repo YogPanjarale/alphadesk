@@ -1,0 +1,34 @@
+"""Settings read from .env, plus the defaults from SPEC §5–6."""
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+class Config:
+    SECRET_KEY = os.getenv("SECRET_KEY", "dev")
+    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL", "sqlite:///alphadesk.db")
+    MOCK = os.getenv("ALPHADESK_MOCK", "1") == "1"
+    LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+    LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+    LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+
+
+ASSET_TYPES = ["property", "business", "electronics", "car", "bike", "other"]
+
+# Stored in the Setting table by `flask init-db`; editable on the Settings page (WP 4A, 5B).
+DEFAULT_SETTINGS = {
+    "asset_types": ASSET_TYPES,
+    "location": "Dubai",
+    "scan_schedule": "daily 07:00",
+    "trust_level": 1,  # 0 suggest · 1 approve each · 2 auto first contact · 3 autonomous
+    "fund_policy": {
+        "total_budget": 500_000,
+        "max_per_deal": 100_000,
+        "max_share_pct": {"property": 60, "business": 20, "marketplace": 10, "markets": 10},
+        "sim_starting_cash": 100_000,
+        "sim_daily_loss_stop_pct": 3,
+    },
+    "watchlist": ["gold", "silver", "copper", "crude oil", "natural gas"],
+}

@@ -1,0 +1,7 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title("Rulebook", "Rules written by the Risk agent, enforced in code") }}
+{% for r in rules %}<p>v{{ r.version }} · {{ r.action }} · {{ r.reason }} · {{ r.status }}</p>{% endfor %}
+{{ todo("5B + 5C", "Current rules with their reason, author, version and history") }}
+{% endblock %}

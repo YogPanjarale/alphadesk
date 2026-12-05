@@ -1,0 +1,12 @@
+{% extends "seller/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title("Dummy sellers", "Each one is an AI persona, or a teammate after clicking Take over") }}
+{% for c in contacts %}
+  <a href="{{ url_for('seller.thread', contact_id=c.id) }}" class="block bg-white rounded-xl p-4 shadow-sm mb-2">
+    {{ c.name }} <span class="text-sm text-slate-400">· {{ c.persona }} · {{ c.channel }}</span>
+  </a>
+{% else %}
+  {{ todo("2D + 3D", "Dummy contacts with the 6 personas: Eager, Stubborn, Haggler, Ghoster, Scammer, Attacker") }}
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title("Morning brief", "New leads from the Scout, sorted by urgency and discount") }}
+{% if leads %}
+  <div class="grid gap-3">
+  {% for l in leads %}
+    <a href="{{ url_for('fund.lead', lead_id=l.id) }}" class="bg-white rounded-xl p-4 shadow-sm flex justify-between hover:shadow">
+      <span>{% if l.urgent %}🔥 <span class="sr-only">Urgent</span>{% endif %}{{ l.title }} <span class="text-slate-400 text-sm">· {{ l.asset_type }}</span></span>
+      <span class="font-mono">{{ "{:,.0f}".format(l.asking_price) }} {{ l.currency }}</span>
+    </a>
+  {% endfor %}
+  </div>
+{% else %}
+  {{ todo("3A + 4A", "No leads yet. The Scout fills this page; Pursue / Watch / Dismiss buttons come with the page.") }}
+{% endif %}
+{% endblock %}

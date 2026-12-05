@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Seller Sim{% endblock %}
+{% block body %}
+<header class="bg-emerald-700 text-white px-6 py-4 flex justify-between">
+  <a href="{{ url_for('seller.contacts') }}" class="font-bold text-lg">Seller Sim</a>
+  <span class="text-sm opacity-80">Testing only · dummy sellers</span>
+</header>
+<main class="p-6 max-w-3xl mx-auto">{% block content %}{% endblock %}</main>
+{% endblock %}

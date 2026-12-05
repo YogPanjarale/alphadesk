@@ -1,0 +1,13 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title("Settings", "What to scout, how often, how much the AI may do alone, and the fund policy") }}
+{% if settings %}
+  <div class="bg-white rounded-xl shadow-sm p-5 mb-6 font-mono text-sm">
+  {% for k, v in settings.items() %}<p><b>{{ k }}</b>: {{ v }}</p>{% endfor %}
+  </div>
+{% else %}
+  <p class="mb-6 text-slate-500">Run <code>flask --app alphadesk init-db</code> to load the defaults.</p>
+{% endif %}
+{{ todo("4A + 5B", "Editable form: asset types, location, schedule, trust level 0–3, fund policy") }}
+{% endblock %}

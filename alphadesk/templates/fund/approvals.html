@@ -1,0 +1,7 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title("Approvals", "Messages and rule changes waiting for a human click") }}
+<p class="mb-4 text-sm text-slate-500">{{ pending|length }} messages · {{ rules|length }} rule changes waiting</p>
+{{ todo("4D + 5C", "Approve / Edit / Reject for drafts (by trust level) and for rules that loosen a limit") }}
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title("Deals", "found → contacted → negotiating → agreed / walked away / blocked") }}
+{% for d in deals %}<p>Deal {{ d.id }} · {{ d.stage }}</p>{% endfor %}
+{{ todo("6B", "Deal pipeline with each deal's event timeline") }}
+{% endblock %}

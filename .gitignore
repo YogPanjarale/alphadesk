@@ -1,0 +1,12 @@
+.env
+*.key
+*_key
+credentials*.json
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+instance/
+*.db
+chroma/
+.DS_Store

@@ -1,0 +1,8 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title("Workflow", "The multi-agent system as a live node graph. Click a node to see its latest decisions.") }}
+{# WP 4G: load Cytoscape.js from a CDN and draw the nodes and edges (from the LangGraph definition once WP 7A exists).
+   WP 7D: poll a JSON state endpoint every 1–2 s; node states idle / working / done / blocked; deal replay; red edges on attacks. #}
+{{ todo("4G + 7D", "Node graph: agents, code components and Seller Sim personas, with live state and deal replay") }}
+{% endblock %}

@@ -1,0 +1,14 @@
+{% from "_macros.html" import todo %}
+{% if threads %}
+  <div class="bg-white rounded-xl shadow-sm divide-y">
+  {% for m in threads %}
+    <div class="p-4 {% if not m.read and m.direction == 'in' %}font-semibold{% endif %}">
+      <span class="text-xs uppercase text-slate-400">{{ m.channel }}</span>
+      {{ contacts[m.contact_id].name if m.contact_id in contacts else "?" }} · {{ m.subject or m.body[:60] }}
+      {% if m.guard_flags %}<span class="ml-2 text-xs bg-amber-100 text-amber-800 px-2 rounded">⚠ {{ m.guard_flags|join(", ") }}</span>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+{% else %}
+  {{ todo("2C + 4C", "No conversations yet. The inbox and thread view are built on the dummy message channel.") }}
+{% endif %}

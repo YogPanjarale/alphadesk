@@ -1,0 +1,7 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title("Markets", "Suggestions from the Market watcher, tracked in the simulator. No real trades.") }}
+<p class="mb-4 text-sm text-slate-500">{{ suggestions|length }} suggestions · {{ playbook|length }} active playbook criteria</p>
+{{ todo("3E + 4E + 6C", "Suggestion cards, simulator P&L, and the Market analyst's playbook change log") }}
+{% endblock %}

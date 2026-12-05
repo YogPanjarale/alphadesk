@@ -1,0 +1,9 @@
+{% extends "seller/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title(contact.name, (contact.persona or "") ~ " · " ~ ("human" if contact.human_takeover else "AI persona")) }}
+{% for m in messages %}
+  <div class="my-2 p-3 rounded-xl max-w-[80%] {% if m.direction == 'in' %}ml-auto bg-emerald-100{% else %}bg-white shadow-sm{% endif %}">{{ m.body }}</div>
+{% endfor %}
+{{ todo("2D + 6D", "Reply box, Take over button and AI auto-reply toggle") }}
+{% endblock %}

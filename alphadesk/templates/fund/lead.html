@@ -1,0 +1,10 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import todo, page_title %}
+{% block content %}
+{{ page_title(lead.title, lead.asset_type ~ " · " ~ (lead.location or "")) }}
+<p class="mb-4">Asking <span class="font-mono">{{ "{:,.0f}".format(lead.asking_price) }} {{ lead.currency }}</span></p>
+{% if valuation %}
+  <p>Fair value <span class="font-mono">{{ "{:,.0f}".format(valuation.fair_value) }}</span> · {{ valuation.discount_pct }}% below · confidence {{ valuation.confidence }}</p>
+{% endif %}
+{{ todo("3B + 4B", "Fair value, discount, confidence and the comparables graph") }}
+{% endblock %}

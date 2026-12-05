@@ -1,0 +1,7 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import page_title %}
+{% block content %}
+{{ page_title("Inbox", "Email and WhatsApp threads with sellers. Simulated: nothing leaves the app.") }}
+{# HTMX: reload the thread list every 3 seconds so new seller replies appear live #}
+<div hx-get="{{ url_for('fund.inbox_threads') }}" hx-trigger="load, every 3s"></div>
+{% endblock %}
