@@ -131,10 +131,11 @@ def test_no_keys_uses_snapshot_even_when_not_mock(monkeypatch):
 
 # ---- WP 2B: property and cars (snapshot-only plug-ins) ----
 
-from alphadesk.config import DEFAULT_SETTINGS  # noqa: E402
+from alphadesk.config import ASSET_TYPES, DEFAULT_SETTINGS  # noqa: E402
 from alphadesk.plugins import SNAPSHOT_DIR  # noqa: E402
 
-SNAPSHOT_TYPES = sorted(p.stem for p in SNAPSHOT_DIR.glob("*.json"))
+# Lead snapshots only (markets.json belongs to market_data, WP 2E).
+SNAPSHOT_TYPES = sorted(p.stem for p in SNAPSHOT_DIR.glob("*.json") if p.stem in ASSET_TYPES)
 
 
 @pytest.mark.parametrize("asset_type", SNAPSHOT_TYPES)

@@ -18,6 +18,8 @@ class Config:
     EBAY_CLIENT_SECRET = os.getenv("EBAY_CLIENT_SECRET", "")
     EBAY_ENV = os.getenv("EBAY_ENV", "production")  # production | sandbox
     EBAY_MARKETPLACE_ID = os.getenv("EBAY_MARKETPLACE_ID", "EBAY_US")
+    # Alpha Vantage for market prices (WP 2E). Empty = use the saved snapshot. News (GDELT) needs no key.
+    ALPHAVANTAGE_API_KEY = os.getenv("ALPHAVANTAGE_API_KEY", "")
 
 
 ASSET_TYPES = ["property", "business", "electronics", "car", "bike", "other"]

@@ -18,6 +18,10 @@ def create_app(config: dict | None = None) -> Flask:
     app.register_blueprint(fund_bp)
     app.register_blueprint(seller_bp, url_prefix="/seller")
 
+    from . import market_data  # WP 2E: its tables must be known before init-db / create_all
+
+    market_data.register_cli(app)
+
     @app.cli.command("init-db")
     def init_db():
         """Create the tables and the default settings."""

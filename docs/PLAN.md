@@ -28,7 +28,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | 1B | Flask app skeleton: fund blueprint `/` and Seller Sim blueprint `/seller`, a base Tailwind + HTMX layout, the SQLite database | `flask run` shows both empty platforms with the shared layout |
 | 1C | Research R1 (property) and R2 (local businesses) | `docs/research/R1.md` and `R2.md` written |
 | ✅ 1D (Rushil) | Research R3 (peer-to-peer marketplaces: electronics, cars, bikes) | `docs/research/R3.md` written |
-| 1E | Research R4 (valuation) and R6 (market feeds). Write a short note for R5 (auto-buy). | `R4.md`, `R5.md` and `R6.md` written |
+| 1E (R6 ✅ Rushil; R4, R5 open) | Research R4 (valuation) and R6 (market feeds). Write a short note for R5 (auto-buy). | `R4.md`, `R5.md` and `R6.md` written |
 
 ### Session 2: data and channels
 | WP | Build | Done when |
@@ -37,7 +37,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | ✅ 2B (Rushil) | **Property** and **cars** plug-ins | Both return valid `Lead`s |
 | ✅ 2C (Rushil) | Message channel interface and `DummyChannel`, backed by the message table | Unit test: a sent message is received on the other side |
 | ✅ 2D (Rushil) | Seller Sim shell: contact list, thread view, a human can reply | A teammate can read and answer a message as a seller |
-| 2E | Market news and price ingestion (live feed + snapshot) | Prices and headlines stored for the watched assets |
+| ✅ 2E (Rushil) | Market news and price ingestion (live feed + snapshot) | Prices and headlines stored for the watched assets |
 
 ## Phase 2 · Build (sessions 3–6)
 
