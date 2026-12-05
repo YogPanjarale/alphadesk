@@ -1,0 +1,34 @@
+{% from "_macros.html" import todo %}
+{% if rows %}
+  <div class="bg-white rounded-xl shadow-sm divide-y">
+  {% for r in rows %}
+    {% set c, last = r.contact, r.last %}
+    <a href="{{ url_for('seller.thread', contact_id=c.id) }}" class="flex items-center gap-3 p-4 hover:bg-slate-50">
+      <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold shrink-0
+                  {{ 'bg-emerald-600' if c.channel == 'whatsapp' else 'bg-sky-600' }}">{{ c.name[:1]|upper }}</div>
+      <div class="min-w-0 flex-1">
+        <div class="flex justify-between gap-2">
+          <span class="{{ 'font-semibold' if r.unread else 'font-medium' }}">{{ c.name }}</span>
+          {% if last %}<span class="text-xs text-slate-400 shrink-0">{{ last.created_at.strftime("%H:%M") }}</span>{% endif %}
+        </div>
+        <div class="text-xs text-slate-400">
+          {{ "💬 WhatsApp" if c.channel == "whatsapp" else "✉ Email" }} · {{ c.persona|capitalize if c.persona else "no persona" }}
+          · {{ "👤 human" if c.human_takeover else "🤖 AI persona" }}
+        </div>
+        {% if last %}
+          <p class="text-sm truncate {{ 'text-slate-800' if r.unread else 'text-slate-500' }}">
+            {{ "You: " if last.direction == "in" }}{{ last.subject ~ " · " if last.subject and c.channel == "email" }}{{ last.body }}
+          </p>
+        {% else %}
+          <p class="text-sm text-slate-400 italic">No messages yet</p>
+        {% endif %}
+      </div>
+      {% if r.unread %}
+        <span class="bg-emerald-600 text-white text-xs rounded-full px-2 py-0.5 shrink-0" title="{{ r.unread }} unread">{{ r.unread }} new</span>
+      {% endif %}
+    </a>
+  {% endfor %}
+  </div>
+{% else %}
+  {{ todo("3D + 7B", "No dummy sellers yet. The 6 personas (Eager, Stubborn, Haggler, Ghoster, Scammer, Attacker) are seeded later; add one by hand below to test.") }}
+{% endif %}

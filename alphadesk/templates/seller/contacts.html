@@ -1,12 +1,38 @@
 {% extends "seller/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
-{{ page_title("Dummy sellers", "Each one is an AI persona, or a teammate after clicking Take over") }}
-{% for c in contacts %}
-  <a href="{{ url_for('seller.thread', contact_id=c.id) }}" class="block bg-white rounded-xl p-4 shadow-sm mb-2">
-    {{ c.name }} <span class="text-sm text-slate-400">· {{ c.persona }} · {{ c.channel }}</span>
-  </a>
-{% else %}
-  {{ todo("2D + 3D", "Dummy contacts with the 6 personas: Eager, Stubborn, Haggler, Ghoster, Scammer, Attacker") }}
-{% endfor %}
+{{ page_title("Dummy sellers", "Each one is an AI persona, or a teammate who answers by hand") }}
+
+{# HTMX: reload the list every 3 seconds so new messages from the fund show up live #}
+<div id="contact-list" hx-get="{{ url_for('seller.contact_list') }}" hx-trigger="load, every 3s"></div>
+
+<details class="mt-6 bg-white rounded-xl shadow-sm" {% if error %}open{% endif %}>
+  <summary class="cursor-pointer px-4 py-3 font-medium">➕ Add a dummy seller</summary>
+  <form method="post" action="{{ url_for('seller.add_contact') }}" class="px-4 pb-4 grid grid-cols-2 gap-3 text-sm">
+    {% if error %}<p class="col-span-2 text-red-700 bg-red-50 rounded px-3 py-2">⚠ {{ error }}</p>{% endif %}
+    <label class="flex flex-col gap-1">Name
+      <input name="name" required placeholder="Ahmed" class="border rounded px-2 py-1.5">
+    </label>
+    <label class="flex flex-col gap-1">Channel
+      <select name="channel" class="border rounded px-2 py-1.5">
+        {% for ch in channels %}<option value="{{ ch }}">{{ "WhatsApp" if ch == "whatsapp" else "Email" }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="flex flex-col gap-1">Address <span class="text-slate-400">(optional)</span>
+      <input name="address" placeholder="ahmed@example.com or +971 50 …" class="border rounded px-2 py-1.5">
+    </label>
+    <label class="flex flex-col gap-1">Persona <span class="text-slate-400">(optional)</span>
+      <select name="persona" class="border rounded px-2 py-1.5">
+        <option value="">none (human)</option>
+        {% for p in personas %}<option value="{{ p }}">{{ p|capitalize }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="flex flex-col gap-1">Secret lowest price <span class="text-slate-400">(seller only)</span>
+      <input name="secret_min_price" inputmode="decimal" placeholder="1300" class="border rounded px-2 py-1.5">
+    </label>
+    <div class="flex items-end">
+      <button class="bg-emerald-700 text-white rounded px-4 py-1.5 hover:bg-emerald-800">Add seller</button>
+    </div>
+  </form>
+</details>
 {% endblock %}

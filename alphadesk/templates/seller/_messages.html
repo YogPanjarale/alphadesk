@@ -1,0 +1,32 @@
+{# One thread, from the seller's point of view: "in" (seller → fund) is mine, "out" (fund → seller) is theirs. #}
+{% if not messages %}
+  <p class="text-center text-sm text-slate-400 py-10">No messages yet. When the fund writes, it shows up here.</p>
+{% elif contact.channel == "whatsapp" %}
+  <div class="space-y-2">
+  {% for m in messages %}
+    {% set mine = m.direction == "in" %}
+    <div class="flex {{ 'justify-end' if mine }}">
+      <div class="max-w-[80%] rounded-lg px-3 py-2 shadow-sm {{ 'bg-[#d9fdd3]' if mine else 'bg-white' }}">
+        <p class="whitespace-pre-line text-sm">{{ m.body }}</p>
+        <p class="text-[11px] text-slate-400 text-right mt-1">{{ m.created_at.strftime("%H:%M") }}{% if mine %} ✓✓{% endif %}</p>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+{% else %}
+  <div class="space-y-3">
+  {% for m in messages %}
+    {% set mine = m.direction == "in" %}
+    <article class="bg-white rounded-lg shadow-sm border-l-4 {{ 'border-sky-500' if mine else 'border-slate-300' }}">
+      <header class="px-4 pt-3 text-sm flex justify-between gap-2">
+        <div>
+          <p><span class="text-slate-400">From</span> {{ (contact.name ~ " <" ~ contact.address ~ ">") if mine else "AlphaDesk Fund <deals@alphadesk.example>" }}</p>
+          <p class="font-semibold">{{ m.subject or "(no subject)" }}</p>
+        </div>
+        <span class="text-xs text-slate-400 shrink-0">{{ m.created_at.strftime("%d %b %H:%M") }}</span>
+      </header>
+      <p class="whitespace-pre-line text-sm px-4 py-3">{{ m.body }}</p>
+    </article>
+  {% endfor %}
+  </div>
+{% endif %}
