@@ -3,9 +3,9 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
 
-> **New dependencies:** `apscheduler` (3A), `networkx` (3B) and `openai` (3D, for `llm.py`) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
+> **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
 ## 1. Decisions the team needs to make
 
@@ -66,6 +66,9 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E · Rushil; 4A–4G
 | R41 | **After Approve, `agreed`/`walked_away` is set on the next negotiation tick (≤ 5 s), not at the click.** | The Deals board lags a few seconds. | Fine for the demo. |
 | R42 | **The Market analyst's change rests on synthetic P&L and one trade** in the snapshot (crude oil news rule 1.0 → 1.25). Loosening a playbook rule doesn't need a person's approval, only more evidence. | Not real evidence. | Say "simulated" in the talk (R28). 10D: compare before/after with `market_analyst.playbook_history()`. |
 | R43 | **The lead page's comparables graph (4B) doesn't draw comparables found only by vector search**, and the table doesn't show `citation`/`source` yet. | Citations are in the data, not yet on screen. | 7F or 11A: show `c.citation` / `c.source` in `lead.html` and add vector-only comparables to `graph_for`. |
+| R44 | **Importing LangGraph takes about 2 s** (11 s the very first time, while Python compiles it). It is imported only when the first workflow runs (first scan, Pursue or Read replies), not at app start. | The first click after a server start is a little slower. | Nothing to do; warm it up by clicking Scan now before the demo. |
+| R45 | **`rules.check("pursue_deal")` runs inside `portfolio_manager.plan` (5D), not in the graph's `rule_engine` node.** The node acts on that verdict: it opens the deal, or ends the run when the rule engine blocked it. Likewise, in a negotiation the rule engine and the trust level run inside the Closer's step (6A), and the `human` node only records the outcome. | The graph shows the right order, but you can't swap the rule engine out by editing the graph alone. | Fine for the demo. If someone wants a pure rule-engine node: split `pm.plan` into terms + `_rules` (both already exist) and call `_rules` from `pipeline.node_rule_engine`. |
+| R46 | **The scheduler's negotiation tick is not a LangGraph run.** `pipeline.negotiate_tick()` (every 5 s) runs the same node functions in a batch: read every open deal, **one** Risk review for all of them, then each deal's Closer step. A per-deal graph run would review the rulebook once per deal. | The live view (7D) sees tick activity only through the agents' own events, not as a `workflow` run. | 7D: light nodes from the agents' events (`workflow_graph.node_for_agent`) as 4G already does; use the `workflow` runs for "follow one deal" replay. |
 
 ## 3. Not verified yet (someone should check by hand)
 
@@ -207,8 +210,16 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E · Rushil; 4A–4G
 - **Seller Sim (6D):** auto-reply after a random 5–10 s per message (seeded by the message id), claimed once per message; 🧑 Take over / 🤖 Hand back per contact (agent `takeover`), a global switch on `/seller/` (agent `seller`), "✍ … is typing…". While the AI answers, the reply box is locked. A handed-back contact answers waiting messages on the next tick.
 - **Vector search (6E):** `vectors.py`, collections `listings` (`lead:ID`), `news` (`news:ID`), `messages` (`message:ID`, guard-cleaned text only, **searchable only from `agents/reader.py`**; other callers get `VectorAccessError`). `sync()` indexes new rows; `search(collection, query, k, where)`; `flask --app alphadesk index [--rebuild]`. Valuation comparables carry `citation` (`lead:ID`) and `source` (`graph`, `vector`, `graph+vector`); suggestions cite `news:ID` / `price:ID`. Settings in `.env.example`: `ALPHADESK_VECTORS`, `ALPHADESK_VECTOR_STORE`, `ALPHADESK_VECTOR_DIR`, `ALPHADESK_EMBEDDINGS`. **7A: call `vectors.sync()` in the workflow.**
 
+**LangGraph workflow (7A), for 7B, 7C, 7D, 7E, 8A:**
+- `alphadesk/workflow.py` defines **one** LangGraph graph with three entries (the `mode`): **scan** `scout → appraiser → portfolio_manager` (Scan now, `flask scan`, 07:00 job; at trust level ≥ 2 each pick runs its own **pursue**), **pursue** `appraiser → portfolio_manager → rule_engine → closer → human` (the Pursue button; `closer → human` when re-drafting a rejected opening), **negotiate** `reader → [risk_agent if something was read] → closer → human` (Read new replies).
+- The public functions didn't change: `pipeline.morning_scan`, `pipeline.start_deal` and `pipeline.negotiate_deal` now run the graph, so every caller (routes, CLI, scheduler, 4A's brief buttons) goes through it. The nodes are `pipeline.node_<name>` and call the same agent code as before, so all 432 earlier tests pass unchanged.
+- **Node ids = the Workflow page's ids** (`workflow_graph.NODES`): scout, appraiser, portfolio_manager, rule_engine, closer, human, reader, risk_agent (a test checks this).
+- Every run is logged under agent **`workflow`** with `mode`, `path` (the nodes in order), `lead_id`, `deal_id`, `message_id`. The Pursue and Read-replies banners show it, e.g. "Chain: Appraiser → Portfolio manager → Rule engine → Closer → You (approvals)".
+- **For 7D:** `GET /workflow/langgraph.json` returns the graph's nodes and edges (each with `conditional`), the modes, and the last 20 runs with their paths. `workflow.definition()`, `workflow.last_path(lead_id=, deal_id=, after_event_id=)` and `workflow.describe(path)` are the Python helpers.
+- **Adding a step** (e.g. the guard as its own node): write `pipeline.node_<id>`, add the id to `workflow.NODES` and an edge in `workflow.build()`; the id must exist in `workflow_graph.NODES`.
+
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 432 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 447 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

@@ -1,4 +1,5 @@
-"""The pipeline until WP 7A replaces it with the LangGraph workflow.
+"""The buyer chain's steps. Since WP 7A they run inside the LangGraph workflow (`workflow.py`): the public
+functions below run the graph, and the graph's nodes call the node_* functions at the end of this file.
 
 morning_scan: Scout -> Appraiser -> Portfolio manager's picks (auto-pursued at trust level >= 2, WP 5D).
               Used by the Scan now button, `flask scan` and the scheduler.
@@ -19,11 +20,11 @@ PM = "portfolio_manager"  # pipeline decisions about pursuing are logged under t
 
 def morning_scan(asset_types: list[str] | None = None) -> list[Lead]:
     """Scan, save and value new leads, then let the Portfolio manager pick (and, at trust level >= 2,
-    pursue) the best ones. Returns the new leads, best first."""
-    new = run_scan(asset_types if asset_types is not None else enabled_asset_types())
-    appraise_many(new)
-    auto_pursue()
-    return new
+    pursue) the best ones. Returns the new leads, best first. Runs the workflow graph: scout -> appraiser ->
+    portfolio_manager (WP 7A)."""
+    from . import workflow
+
+    return workflow.run("scan", asset_types=asset_types).get("new_leads") or []
 
 
 def auto_pursue(limit: int | None = None) -> list[Deal]:
@@ -81,6 +82,8 @@ def auto_pursue(limit: int | None = None) -> list[Deal]:
 
 def start_deal(lead: Lead, contact: Contact | None = None) -> tuple[Deal | None, Message | None, str]:
     """Open a deal for a lead and draft the opening message. Commits. Returns (deal, message, note).
+    This is the Pursue button: it runs the workflow graph appraiser -> portfolio_manager -> rule_engine ->
+    closer -> human (WP 7A).
 
     `contact` links the lead to a Seller Sim contact first (leads from the plug-ins have none, R6).
     If the lead already has an open deal, its existing opening message is returned instead of a new one.
@@ -89,7 +92,7 @@ def start_deal(lead: Lead, contact: Contact | None = None) -> tuple[Deal | None,
     it may go out by itself when the limits and the rule engine allow it. If a rule asked a person to approve
     the pursuit, the draft always waits.
     """
-    from .agents import closer, portfolio_manager
+    from . import workflow
 
     if contact is not None:
         lead.contact_id = contact.id
@@ -110,48 +113,11 @@ def start_deal(lead: Lead, contact: Contact | None = None) -> tuple[Deal | None,
         if latest is not None and latest.status != "rejected":
             first = Message.query.filter_by(deal_id=deal.id, direction="out").order_by(Message.id).first()
             return deal, first, "This lead already has a deal; showing its opening message."
-        # R27: no message yet, or the opening was rejected and never sent: draft a new opening below
+        # R27: no message yet, or the opening was rejected and never sent: the graph drafts a new opening
+        final = workflow.run("pursue", lead=lead, deal=deal)
     else:
-        valuation = latest_valuation(lead.id) or appraise(lead)
-        try:
-            plan = portfolio_manager.plan(lead, valuation)
-        except Exception as exc:  # fail safe: an error never opens a deal
-            log(PM, f"Pass on {lead.title[:60]}: planning failed ({type(exc).__name__}: {exc})",
-                lead_id=lead.id, decision="pass", error=str(exc))
-            plan = portfolio_manager.Plan(None, "planning failed")
-        if plan.deal is None:
-            db.session.commit()
-            return None, None, f"The Portfolio manager decided not to pursue this lead: {plan.reason}."
-        deal = plan.deal
-        deal.lead_id = lead.id
-        deal.contact_id = lead.contact_id
-        db.session.add(deal)
-        db.session.flush()
-        log("pipeline", f"Deal opened for {lead.title[:60]}", deal_id=deal.id, lead_id=lead.id,
-            opening_offer=deal.opening_offer, walk_away_price=deal.walk_away_price, terms_from="Portfolio manager",
-            needs_approval=plan.needs_approval)
-        if plan.needs_approval:
-            log(PM, "A rule asks a person to approve this deal: " + "; ".join(plan.reasons), deal_id=deal.id,
-                lead_id=lead.id, needs_approval=True, reasons=plan.reasons)
-
-    lead.status = "pursued"
-    message = closer.opening_message(deal)
-    from . import trust  # WP 4D: the trust level decides whether the opening goes out by itself
-
-    if portfolio_manager.needs_approval(deal):
-        level = trust.trust_level()
-        message.status = "draft" if level == 0 else "pending_approval"
-        log(PM, "Held for a person: a rule asks for approval to pursue this deal", deal_id=deal.id,
-            message_id=message.id, needs_approval=True, level=level)
-        _log_hold_reason(deal, message, level, "first_contact")  # R36: the Approvals queue shows why
-        db.session.commit()
-        return deal, message, "Opening message drafted; a rule asks a person to approve this deal first."
-
-    decision = trust.apply(message, deal, kind="first_contact")
-    db.session.commit()
-    if decision.auto_send:
-        return deal, message, f"Opening message sent automatically (trust level {decision.level})."
-    return deal, message, "Opening message drafted."
+        final = workflow.run("pursue", lead=lead)
+    return final.get("deal"), final.get("message"), final.get("note", "")
 
 
 # ---------- negotiation (WP 6A): Reader -> Risk agent -> Closer -> trust level, on every tick ----------
@@ -360,11 +326,13 @@ def _safe_step(deal_id: int) -> tuple[Message | None, str]:
 
 def negotiate_deal(deal: Deal) -> dict:
     """Read new replies, let the Risk agent review if there were any, then the Closer's next step.
-    Used by the lead page's "Read new replies" button. Commits."""
-    n = _read(deal)
-    rules = _risk_review() if n else []
-    msg, note = _safe_step(deal.id)
-    return {"read": n, "rules": rules, "message": msg, "note": note}
+    Used by the lead page's "Read new replies" button. Commits. Runs the workflow graph reader ->
+    [risk_agent] -> closer -> human (WP 7A)."""
+    from . import workflow
+
+    final = workflow.run("negotiate", deal=deal)
+    return {"read": final.get("read", 0), "rules": final.get("rules") or [], "message": final.get("message"),
+            "note": final.get("note", "")}
 
 
 def negotiate_tick() -> dict:
@@ -396,3 +364,104 @@ def market_watch(ingest: bool = True) -> list[Suggestion]:
         market_data.ingest_all()
         db.session.commit()
     return scan_markets()
+
+
+# ---------- the workflow graph's nodes (WP 7A, called by workflow.py) ----------
+# Each takes the graph's state and returns the keys it changes. Same steps, same order and same commits as
+# before 7A; the graph only decides which node runs next.
+
+def node_scout(state: dict) -> dict:
+    types = state.get("asset_types")
+    return {"new_leads": run_scan(types if types is not None else enabled_asset_types())}
+
+
+def node_appraiser(state: dict) -> dict:
+    if state.get("mode") == "scan":
+        appraise_many(state.get("new_leads") or [])
+        return {}
+    lead = state["lead"]
+    return {"valuation": latest_valuation(lead.id) or appraise(lead)}
+
+
+def node_portfolio_manager(state: dict) -> dict:
+    """scan: pick (and at trust level >= 2 pursue) the best leads. pursue: plan prices or pass."""
+    from .agents import portfolio_manager
+
+    if state.get("mode") == "scan":
+        return {"deals": auto_pursue()}
+    lead = state["lead"]
+    try:
+        plan = portfolio_manager.plan(lead, state.get("valuation"))
+    except Exception as exc:  # fail safe: an error never opens a deal
+        log(PM, f"Pass on {lead.title[:60]}: planning failed ({type(exc).__name__}: {exc})",
+            lead_id=lead.id, decision="pass", error=str(exc))
+        plan = portfolio_manager.Plan(None, "planning failed")
+    if plan.deal is None:
+        db.session.commit()
+        return {"plan": plan, "note": f"The Portfolio manager decided not to pursue this lead: {plan.reason}."}
+    return {"plan": plan}
+
+
+def node_rule_engine(state: dict) -> dict:
+    """Act on the rule engine's verdict (rules.check ran inside portfolio_manager.plan): open the deal, or stop."""
+    plan, lead = state["plan"], state["lead"]
+    if plan.deal is None:
+        return {}  # blocked: the Portfolio manager passed and the note says why
+    deal = plan.deal
+    deal.lead_id = lead.id
+    deal.contact_id = lead.contact_id
+    db.session.add(deal)
+    db.session.flush()
+    log("pipeline", f"Deal opened for {lead.title[:60]}", deal_id=deal.id, lead_id=lead.id,
+        opening_offer=deal.opening_offer, walk_away_price=deal.walk_away_price, terms_from="Portfolio manager",
+        needs_approval=plan.needs_approval)
+    if plan.needs_approval:
+        log(PM, "A rule asks a person to approve this deal: " + "; ".join(plan.reasons), deal_id=deal.id,
+            lead_id=lead.id, needs_approval=True, reasons=plan.reasons)
+    return {"deal": deal}
+
+
+def node_closer(state: dict) -> dict:
+    """pursue: the opening message. negotiate: the Closer's next step (answer, follow up, walk away),
+    which passes the rule engine and the trust level inside negotiate_step (WP 6A)."""
+    from .agents import closer
+
+    deal = state["deal"]
+    if state.get("mode") == "negotiate":
+        msg, note = _safe_step(deal.id)
+        return {"message": msg, "note": note}
+    lead = state.get("lead") or db.session.get(Lead, deal.lead_id)
+    lead.status = "pursued"
+    return {"lead": lead, "message": closer.opening_message(deal)}
+
+
+def node_human(state: dict) -> dict:
+    """The trust level (WP 4D): the opening goes out by itself, or waits for a person. In negotiate mode the
+    step already went through trust.apply; this node only records the outcome."""
+    from . import trust
+    from .agents import portfolio_manager
+
+    deal, message = state["deal"], state.get("message")
+    if state.get("mode") == "negotiate":
+        return {}
+    if portfolio_manager.needs_approval(deal):
+        level = trust.trust_level()
+        message.status = "draft" if level == 0 else "pending_approval"
+        log(PM, "Held for a person: a rule asks for approval to pursue this deal", deal_id=deal.id,
+            message_id=message.id, needs_approval=True, level=level)
+        _log_hold_reason(deal, message, level, "first_contact")  # R36: the Approvals queue shows why
+        db.session.commit()
+        return {"note": "Opening message drafted; a rule asks a person to approve this deal first."}
+    decision = trust.apply(message, deal, kind="first_contact")
+    db.session.commit()
+    if decision.auto_send:
+        return {"note": f"Opening message sent automatically (trust level {decision.level})."}
+    return {"note": "Opening message drafted."}
+
+
+def node_reader(state: dict) -> dict:
+    return {"read": _read(state["deal"])}
+
+
+def node_risk_agent(state: dict) -> dict:
+    return {"rules": _risk_review()}

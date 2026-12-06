@@ -166,7 +166,13 @@ def pursue(lead_id):
     lead = db.session.get(Lead, lead_id) or abort(404)
     contact_id = request.form.get("contact_id", type=int)
     contact = db.session.get(Contact, contact_id) if contact_id else None
+    from .. import workflow
+
+    before = db.session.query(db.func.max(Event.id)).scalar() or 0
     _deal, _message, note = start_deal(lead, contact)
+    path = workflow.last_path(lead_id=lead.id, after_event_id=before)
+    if path:
+        note += f" Chain: {workflow.describe(path)}."  # WP 7A: the LangGraph path this click ran
     return redirect(url_for("fund.lead", lead_id=lead_id, note=note))
 
 
@@ -195,7 +201,10 @@ def read_replies(deal_id):
     level). The scheduler's negotiation job does the same for every open deal every few seconds."""
     from ..pipeline import negotiate_deal
 
+    from .. import workflow
+
     deal = db.session.get(Deal, deal_id) or abort(404)
+    before = db.session.query(db.func.max(Event.id)).scalar() or 0
     result = negotiate_deal(deal)
     n, rules = result["read"], result["rules"]
     note = f"The Reader read {n} new repl{'y' if n == 1 else 'ies'}."
@@ -203,6 +212,9 @@ def read_replies(deal_id):
         note += f" The Risk agent wrote {len(rules)} rule change{'s' if len(rules) != 1 else ''}."
     if result["note"]:
         note += f" Closer: {result['note']}"
+    path = workflow.last_path(deal_id=deal.id, after_event_id=before)
+    if path:
+        note += f" Chain: {workflow.describe(path)}."  # WP 7A
     return redirect(url_for("fund.lead", lead_id=deal.lead_id, note=note))
 
 
@@ -538,6 +550,19 @@ def workflow_graph_json():
     from .. import workflow_graph as wg
 
     return jsonify({"elements": wg.elements(), "kinds": wg.KINDS})
+
+
+@bp.route("/workflow/langgraph.json")
+def workflow_langgraph_json():
+    """The buyer workflow as LangGraph defines it (WP 7A): nodes, edges (conditional or not) and the latest
+    runs. 7D can light up these node ids; they are the same ids as /workflow/graph.json."""
+    from .. import workflow
+
+    runs = (Event.query.filter_by(agent=workflow.AGENT).order_by(Event.id.desc()).limit(20).all())
+    return jsonify({**workflow.definition(), "modes": list(workflow.MODES),
+                    "runs": [{"id": e.id, "ts": e.ts.isoformat() if e.ts else None, "deal_id": e.deal_id,
+                              **{k: (e.data or {}).get(k) for k in ("mode", "path", "lead_id", "message_id")}}
+                             for e in runs]})
 
 
 @bp.route("/workflow/nodes/<node_id>/events")
