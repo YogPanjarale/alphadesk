@@ -64,11 +64,11 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 ### Session 5: guardrails and policy
 | WP | Build | Done when |
 |---|---|---|
-| 5A | **Guard**: injection, scam patterns and PII masking on all incoming text | Attacker and Scammer messages are flagged, with the reasons shown in the thread |
-| 5B | **Rule engine**, rulebook storage and the fund policy page; every action is checked | An action over the policy limit is blocked and logged |
-| 5C | **Risk agent**: writes and updates rules; stricter rules apply at once, looser ones go to Approvals | After the Scammer appears, a new rule is created and enforced |
-| 5D | **Portfolio manager**: picks leads, sets the opening offer and walk-away price within policy | Every pursued deal has both prices, never above fair value |
-| 5E | Plug-ins for **businesses**, **bikes** and **other** | All asset types in Settings return leads |
+| ✅ 5A (Yog) | **Guard**: injection, scam patterns and PII masking on all incoming text | Attacker and Scammer messages are flagged, with the reasons shown in the thread |
+| ✅ 5B (Yog) | **Rule engine**, rulebook storage and the fund policy page; every action is checked | An action over the policy limit is blocked and logged |
+| ✅ 5C (Yog) | **Risk agent**: writes and updates rules; stricter rules apply at once, looser ones go to Approvals | After the Scammer appears, a new rule is created and enforced |
+| ✅ 5D (Yog) | **Portfolio manager**: picks leads, sets the opening offer and walk-away price within policy | Every pursued deal has both prices, never above fair value |
+| ✅ 5E (Yog) | Plug-ins for **businesses**, **bikes** and **other** | All asset types in Settings return leads |
 
 ### Session 6: depth
 | WP | Build | Done when |

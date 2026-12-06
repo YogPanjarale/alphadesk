@@ -32,11 +32,12 @@ No agent ever acts alone. Rules written by an AI and enforced by code can veto a
 | 13 | Timeline | **12 sessions**, finishing before 14 December (see PLAN.md) |
 | 14 | Visuals | The **Dashboard is the home screen**. A separate **Workflow** page draws the multi-agent system as a live node graph (Cytoscape.js), and a compact version sits on the dashboard. |
 | 15 | LLM | **Groq** (Llama 3.3 70B), through `llm.py` |
-| 16 | Market | **Mixed**: property, cars, bikes and local businesses in **Dubai (AED)**; electronics, "other" and markets **global (USD)** |
+| 16 | Market | **Mixed**: property, cars, bikes and local businesses in **Dubai (AED)**; electronics, "other" and markets **global (USD)**. **Bikes = motorbikes.** **Other** = luxury watches, designer bags and jewellery, collectibles and art. |
 | 17 | Name | **AlphaDesk** |
 | 18 | Git | One branch per work package (e.g. `wp-2c-channel`), **self-merge** to `main` once `pytest` passes |
 | 19 | Time in the sim | A **demo clock**: one simulated day = 30 seconds, so follow-ups and expiries show live. Configurable. |
-| 20 | Starting rulebook | **Minimal**: fund policy limits plus "never pay before viewing". The Risk agent writes the rest, live. |
+| 20 | Starting rulebook | **Minimal**: the fund policy limits plus two cautious rules (a seller who writes instructions to our AI → a person checks the deal; confidence < 0.5 → a person checks). **"Never pay before viewing" is written live by the Risk agent** after the Scammer's first message (decided 6 Dec 2026). |
+| 21 | Fund currency | The fund policy is kept in a **base currency the user picks in Settings (AED by default, or USD)**. Deals in the other currency are converted at the **fixed dirham peg, AED 3.6725 = USD 1** (no FX feed). The simulator's cash is always USD. |
 
 ## 3. Two platforms
 
@@ -120,11 +121,12 @@ Each persona has a secret lowest price and a style. A teammate can take over any
 
 | Limit | Default |
 |---|---|
-| Total fund budget (simulated) | $500,000 |
-| Maximum per deal | $100,000 |
+| Policy currency | AED (switchable to USD in Settings; amounts convert at the peg) |
+| Total fund budget (simulated) | AED 2,000,000 |
+| Maximum per deal | AED 750,000 |
 | Maximum share per asset type | property 60%, businesses 20%, marketplace items 10%, market trades 10% |
 | Opening offer | set by the AI, never above fair value |
-| Simulator starting cash | $100,000 |
+| Simulator starting cash | USD 100,000 (always USD) |
 | Daily loss stop (simulator) | no new suggestions after a 3% loss in one day |
 
 ## 7. Data models (frozen after session 1)
