@@ -545,6 +545,9 @@ def register_cli(app) -> None:
     from . import baseline  # WP 10C: `evaluate single-agent`
 
     baseline.add_commands(evaluate)
+    from . import eval10d
+
+    eval10d.add_commands(evaluate)
 
     @evaluate.command("closer")
     @click.option("--persona", type=click.Choice(CLOSER_PERSONAS), help="Only this persona.")

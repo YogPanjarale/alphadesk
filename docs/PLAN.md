@@ -112,7 +112,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | ✅ 10A (Rushil) | Scout precision and Appraiser error on labelled test items | Numbers in `docs/results.md` |
 | ✅ 10B (Rushil) | Closer: % of the secret lowest price captured, per persona, over 5 or more runs each | Table in results |
 | ✅ 10C (Rushil) | **Single-agent baseline**: one AI with all tools runs the same scenarios | Side-by-side table |
-| 10D | RAGAS faithfulness; Risk-agent rule impact; simulator before and after the playbook changed | Numbers in results |
+| ✅ 10D (Rushil) | RAGAS faithfulness; Risk-agent rule impact; simulator before and after the playbook changed | Numbers in results |
 | 10E | Fix anything the evaluation exposes | |
 
 ## Phase 5 · Present (sessions 11–12)
