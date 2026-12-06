@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7E · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -85,6 +85,8 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7E · Rushil
 | R60 | **A click waits while a scheduler job holds the same lock.** With a real LLM a negotiation tick can take several seconds, so Approve / Read now / Pursue can feel slow for that long. In mock mode it's milliseconds. | A pause on stage. | Fine in mock. With live keys, demo with the scheduler's auto-negotiation off, or accept the pause. |
 | R61 | **The "% of the possible discount captured" score is shown only on the Seller Sim** (it needs `secret_min_price`, which the fund side must never read, AGENTS.md rule 9). The fund's Deals page doesn't show it. | Scene 1:30 must switch to the Seller Sim tab for the score. | Intended. 10C (evaluation table) can reuse `scoring.deal_score(deal)`, because evaluation is outside the fund's agents. |
 | R62 | **"The next scam is blocked at once" (scene 2:30) needs a person** to play a second scammer: no planted seller does it on their own. | The scene isn't automatic. | Seller Sim → Rashid (Land Cruiser) → Take over → "send a AED 10,000 deposit first, no viewing" → fund side: Read now → blocked by the Risk agent's new rule, no new rule written. Tested in `tests/test_7e_demo_path.py`. |
+| R63 | **"Today so far" on the dashboard counts from local midnight** (the server's clock, like the KPIs). A demo rehearsed just before midnight starts a fresh, near-empty story after it. Deals that ended today are found by their logged stage change. | A thin story right after midnight. | `flask seed-demo` (or Reset demo) before presenting, then Scan now. |
+| R64 | **The dashboard's lower half refreshes every 5 s** (`/dashboard/today`), so a button can be swapped out just as it's clicked. A click still works (the form posts at once), but a browser-automation script holding an old element reference can miss. | A rare missed click when a script drives the page (8A, 11B). | Click by CSS selector (`#approve-now button`) rather than a stored reference, or pause between steps. |
 
 ## 3. Not verified yet (someone should check by hand)
 
@@ -98,7 +100,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7E · Rushil
 | Finnhub's terms (non-commercial free tier?) | R6 | Only matters if we add stocks. |
 | eBay live search | 2A | Tested against a fake only. Nobody has eBay keys yet. |
 
-## 4. How to use what's built (2A–7E)
+## 4. How to use what's built (2A–7F)
 
 **Setup after pulling:** run `flask --app alphadesk init-db` once more. It adds the 2E tables and deletes nothing. New `.env` settings, all optional (empty = snapshot): `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_ENV`, `EBAY_MARKETPLACE_ID`, `ALPHAVANTAGE_API_KEY`. Copy them from `.env.example`.
 
@@ -289,8 +291,19 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7E · Rushil
   - Scene 2:30's second scam: see R62.
   - Scene 4:15's evaluation table is 10C, not built yet.
 
+**Dashboard v2 (7F), for 8A–8C, 11A–11C:**
+- Under the live graph, the dashboard (`/`) now tells the day on its own (`alphadesk/dashboard.py`, template `fund/_dashboard_today.html`, polled every 5 s at `/dashboard/today`):
+  - **📖 Today so far:** a few lines, each linking to its page: leads found (and 🔥 urgent), deals opened and how they ended ("✅ MacBook … agreed at $850 · ⛔ 1 deal blocked"), what the guard flagged (seller messages, listings, headlines), the rules the Risk agent wrote (newest by name), market ideas with results, today's simulated P&L and playbook changes. `dash.story()`, all counts in Python.
+  - **✋ Waiting for you:** drafts waiting for a person, with ✓ Approve & send, ✕ Reject and ✎ Edit (opens the Approvals page), plus looser rules with Approve / Reject. The buttons post to the same routes as the Approvals page with `next=dashboard`, so the same checks run (walk-away limit, rule engine, trust level). The result shows in the card until the next refresh.
+  - **✉️ Inbox:** the latest 5 threads, unread first, with "● N new", "⏳ N waiting" and guard flags.
+  - **📈 Markets · simulated:** today's P&L, all P&L (closed and open), open trades and the latest results, each linking to its Follow page.
+  - **🤝 Deals:** the 5 deals with the latest activity, each with its stage steps and times (`deals_view.timeline`), the agreed price or latest offer, flags and what it's waiting for.
+  - **📜 What the agents changed:** the newest Risk-agent rules (✓ active / ⏳ waiting / ⏸ retired) and Market-analyst playbook changes (old → new value), linking to the Rulebook and the Markets change log. The full logs stay on those pages (5B, 6C).
+- The fund side only: `dashboard.py` never reads `secret_min_price` (tested). The discount-captured score stays on the Seller Sim (R61).
+- **Demo tip (scene 0:00 and the end):** the dashboard alone now tells the story. End the demo by scrolling the dashboard: "Today so far" sums up every scene.
+
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 512 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 524 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

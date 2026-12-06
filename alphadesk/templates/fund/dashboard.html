@@ -1,5 +1,5 @@
 {% extends "fund/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
 {{ page_title("Dashboard", "Everything the desk is doing, at a glance") }}
 
@@ -36,10 +36,9 @@
     {% else %}<p class="text-sm text-slate-500">No leads yet. Run <b>🔎 Scan now</b> on the Morning brief.</p>{% endfor %}
   </section>
 
-  {# ---- Space for WP 7F (Dashboard v2): inbox preview, quick approvals, markets P&L ---- #}
-  <section class="col-span-3" id="dashboard-v2">
-    {{ todo("7F", "Inbox preview (unread first) · Quick Approve / Reject · Open simulated trades and today's P&L") }}
-  </section>
+  {# WP 7F (Dashboard v2): today so far, quick approvals, inbox preview, markets P&L, deal timelines, rule and
+     playbook changes. Live: polls /dashboard/today. #}
+  {% include "fund/_dashboard_today.html" %}
 
   <section class="col-span-3" id="activity">
     <div class="flex items-center justify-between mb-2">

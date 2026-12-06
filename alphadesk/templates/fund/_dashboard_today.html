@@ -1,0 +1,202 @@
+{# WP 7F (Dashboard v2): the story of the day under the workflow graph. Replaces itself every 5 seconds
+   (HTMX polling of /dashboard/today). Data from alphadesk/dashboard.py; status is always a word or icon. #}
+{% from "fund/_inbox_macros.html" import channel_label, flag_badges %}
+{% from "fund/_deals_macros.html" import money, flag_list, waiting_list %}
+{% macro usd(v) -%}{{ "{:+,.2f}".format(v) }}{%- endmacro %}
+{% macro pl(v) -%}
+  <span class="font-mono {{ 'text-emerald-700' if v > 0 else ('text-red-700' if v < 0 else 'text-slate-500') }}">
+    {{- "▲ " if v > 0 else ("▼ " if v < 0 else "• ") }}{{ usd(v) }}</span>
+{%- endmacro %}
+
+<div id="today" class="col-span-3 grid grid-cols-1 lg:grid-cols-3 gap-4"
+     hx-get="{{ url_for('fund.dashboard_today') }}" hx-trigger="every 5s" hx-swap="outerHTML">
+
+  {# ---------- today in a few lines ---------- #}
+  <section class="lg:col-span-3 bg-white rounded-xl shadow-sm p-4" id="story" aria-labelledby="story-title">
+    <h2 id="story-title" class="font-semibold mb-2">📖 Today so far</h2>
+    {% if story %}
+      <ul class="space-y-1 text-sm">
+        {% for line in story %}
+          <li><a href="{{ line.href }}" class="hover:underline"><span aria-hidden="true">{{ line.icon }}</span> {{ line.text }}</a></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-sm text-slate-500">Nothing has happened yet today. Start with <b>🔎 Scan now</b> on the Morning brief,
+        or <b>🔎 Check markets now</b> on Markets.</p>
+    {% endif %}
+  </section>
+
+  {# ---------- quick approvals ---------- #}
+  <section class="bg-white rounded-xl shadow-sm p-4" id="approve-now" aria-labelledby="approve-title">
+    <div class="flex items-baseline justify-between mb-2">
+      <h2 id="approve-title" class="font-semibold">✋ Waiting for you
+        <span class="text-xs font-normal text-slate-500">({{ quick.total + quick.rules|length + quick.rules_more }})</span></h2>
+      <a href="{{ url_for('fund.approvals') }}" class="text-xs text-blue-700 underline">Approvals →</a>
+    </div>
+    {# After a quick Approve / Reject: the result, until the next refresh (the partial gets no note). #}
+    {% if note %}{% set warn = note.startswith("Not sent") or note.startswith("This ") or note.startswith("Edit refused") %}
+      <p class="mb-2 rounded-lg px-2 py-1.5 text-xs border {{ 'bg-amber-50 text-amber-900 border-amber-200' if warn else 'bg-emerald-50 text-emerald-900 border-emerald-200' }}"
+         role="status">{{ "⚠" if warn else "✓" }} {{ note }}</p>
+    {% endif %}
+    {% for i in quick["items"] %}{% set m = i.msg %}
+      <div class="border rounded-lg p-2 mb-2 text-sm" data-quick-message="{{ m.id }}">
+        <p class="text-xs text-slate-500">
+          {{ "📝 Draft" if m.status == "draft" else "⏳ Waiting" }} · {{ i.kind|capitalize }} ·
+          to <span class="font-medium text-slate-700">{{ i.contact.name if i.contact else "?" }}</span>
+          {% if i.deal %}· deal #{{ i.deal.id }}{% endif %}</p>
+        <p class="mt-0.5"><span class="font-semibold">{{ i.offer or "no amount" }}</span>
+          <span class="text-xs text-slate-500">· asking {{ i.asking or "?" }} · walk-away {{ i.walk_away or "not set" }}</span></p>
+        <p class="mt-1 text-slate-600 text-xs line-clamp-2" title="{{ m.body }}">{{ m.body|truncate(140) }}</p>
+        <div class="mt-2 flex gap-2">
+          <form method="post" action="{{ url_for('fund.approve_and_send', message_id=m.id) }}">
+            <input type="hidden" name="next" value="dashboard">
+            <button class="text-xs bg-emerald-600 text-white rounded px-2 py-1 hover:bg-emerald-700">✓ Approve &amp; send</button>
+          </form>
+          <form method="post" action="{{ url_for('fund.approvals_reject', message_id=m.id) }}">
+            <input type="hidden" name="next" value="dashboard">
+            <input type="hidden" name="reason" value="Rejected from the dashboard">
+            <button class="text-xs border border-slate-300 rounded px-2 py-1 hover:bg-slate-50">✕ Reject</button>
+          </form>
+          <a href="{{ url_for('fund.approvals') }}#message-{{ m.id }}" class="text-xs text-blue-700 underline self-center">✎ Edit</a>
+        </div>
+      </div>
+    {% endfor %}
+    {% if quick.more %}<p class="text-xs text-slate-500 mb-2">+ {{ quick.more }} more on the <a class="underline" href="{{ url_for('fund.approvals') }}">Approvals page</a></p>{% endif %}
+    {% for r in quick.rules %}
+      <div class="border border-amber-300 bg-amber-50 rounded-lg p-2 mb-2 text-sm" data-quick-rule="{{ r.id }}">
+        <p class="text-xs text-amber-900">📜 Rule #{{ r.id }} loosens a limit · by {{ "🛡️ Risk agent" if r.author == "risk_agent" else "👤 a person" }}</p>
+        <p class="mt-0.5 text-xs">{{ (r.reason or "")|truncate(140) }}</p>
+        <div class="mt-2 flex gap-2">
+          {% for decision, label in (("approve", "✓ Approve rule"), ("reject", "✕ Reject")) %}
+            <form method="post" action="{{ url_for('fund.approvals_rule', rule_id=r.id, decision=decision) }}">
+              <input type="hidden" name="next" value="dashboard">
+              <button class="text-xs {{ 'bg-emerald-600 text-white hover:bg-emerald-700' if decision == 'approve' else 'border border-slate-300 hover:bg-slate-50' }} rounded px-2 py-1">{{ label }}</button>
+            </form>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+    {% if not quick["items"] and not quick.rules %}
+      <p class="text-sm text-slate-500">✓ Nothing waiting. Drafts the trust level holds back show up here.</p>
+    {% endif %}
+  </section>
+
+  {# ---------- inbox preview ---------- #}
+  <section class="bg-white rounded-xl shadow-sm p-4" id="inbox-preview" aria-labelledby="inbox-title">
+    <div class="flex items-baseline justify-between mb-2">
+      <h2 id="inbox-title" class="font-semibold">✉️ Inbox
+        <span class="text-xs font-normal text-slate-500">{{ inbox.unread }} unread · {{ inbox.threads }} thread{{ "" if inbox.threads == 1 else "s" }}</span></h2>
+      <a href="{{ url_for('fund.inbox') }}" class="text-xs text-blue-700 underline">Inbox →</a>
+    </div>
+    {% for r in inbox.rows %}
+      <a href="{{ url_for('fund.inbox_thread', contact_id=r.contact.id) }}"
+         class="block border rounded-lg p-2 mb-2 text-sm hover:bg-slate-50 {{ 'border-sky-300' if r.unread else '' }}">
+        <p class="flex items-baseline gap-2">
+          <span class="font-medium {{ 'font-semibold' if r.unread else '' }}">{{ r.contact.name }}</span>
+          <span class="text-xs text-slate-400">{{ channel_label(r.contact.channel) }}</span>
+          {% if r.unread %}<span class="ml-auto text-xs bg-sky-100 text-sky-900 rounded px-1.5">● {{ r.unread }} new</span>
+          {% elif r.waiting %}<span class="ml-auto text-xs bg-amber-100 text-amber-900 rounded px-1.5">⏳ {{ r.waiting }} waiting</span>{% endif %}
+        </p>
+        {% if r.last %}
+          <p class="text-xs text-slate-600 truncate">{{ "↩" if r.last.direction == "in" else "→" }} {{ r.last.body }}</p>
+        {% else %}<p class="text-xs text-slate-400">Nothing delivered yet</p>{% endif %}
+        {% if r.flags %}<p class="mt-1">{{ flag_badges(r.flags) }}</p>{% endif %}
+      </a>
+    {% else %}
+      <p class="text-sm text-slate-500">No seller threads yet. Pursue a lead and approve its opening message.</p>
+    {% endfor %}
+    {% if inbox.more %}<p class="text-xs text-slate-500">+ {{ inbox.more }} more thread{{ "" if inbox.more == 1 else "s" }}</p>{% endif %}
+  </section>
+
+  {# ---------- markets P&L ---------- #}
+  <section class="bg-white rounded-xl shadow-sm p-4" id="markets-pnl" aria-labelledby="pnl-title">
+    <div class="flex items-baseline justify-between mb-2">
+      <h2 id="pnl-title" class="font-semibold">📈 Markets · simulated</h2>
+      <a href="{{ url_for('fund.markets') }}" class="text-xs text-blue-700 underline">Markets →</a>
+    </div>
+    <dl class="grid grid-cols-2 gap-2 text-sm mb-3">
+      <div class="bg-slate-50 rounded-lg p-2"><dt class="text-xs text-slate-500">Today's P&amp;L</dt>
+        <dd class="text-lg">{{ pl(pnl.day_pnl) }} <span class="text-xs text-slate-400">USD</span></dd></div>
+      <div class="bg-slate-50 rounded-lg p-2"><dt class="text-xs text-slate-500">All simulated P&amp;L</dt>
+        <dd class="text-lg">{{ pl(pnl.total_pnl) }}</dd>
+        <dd class="text-xs text-slate-400">{{ usd(pnl.realised) }} closed · {{ usd(pnl.unrealised) }} open</dd></div>
+    </dl>
+    {% if pnl.loss_stop_hit %}<p class="text-xs bg-red-50 text-red-800 border border-red-200 rounded px-2 py-1 mb-2">🛑 Daily loss stop hit: no new trades today</p>{% endif %}
+    <p class="text-xs text-slate-500 mb-1">Open ({{ pnl.open|length }})</p>
+    <ul class="text-sm space-y-1 mb-2">
+      {% for row in pnl.open %}{% set s = row.s %}
+        <li class="flex items-baseline gap-2">
+          <a class="hover:underline" href="{{ url_for('fund.follow_suggestion', suggestion_id=s.id) }}">
+            {{ "▲ Buy" if s.side == "buy" else "▼ Sell" }} <span class="capitalize">{{ s.asset }}</span></a>
+          <span class="ml-auto">{{ pl(row.pnl) }}</span>
+        </li>
+      {% else %}<li class="text-xs text-slate-400">No open simulated trades</li>{% endfor %}
+    </ul>
+    {% if pnl.closed %}
+      <p class="text-xs text-slate-500 mb-1">Latest results · {{ pnl.wins }} won, {{ pnl.losses }} lost{% if pnl.win_rate is not none %} ({{ pnl.win_rate }}%){% endif %}</p>
+      <ul class="text-sm space-y-1">
+        {% for row in pnl.closed %}{% set s = row.s %}
+          <li class="flex items-baseline gap-2">
+            <a class="hover:underline" href="{{ url_for('fund.follow_suggestion', suggestion_id=s.id) }}">
+              {{ row.label }} · <span class="capitalize">{{ s.asset }}</span></a>
+            <span class="ml-auto">{{ pl(row.pnl) }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if pnl.blocked %}<p class="text-xs text-slate-500 mt-2">⛔ {{ pnl.blocked }} not opened (blocked by a rule)</p>{% endif %}
+  </section>
+
+  {# ---------- deal timelines ---------- #}
+  <section class="lg:col-span-2 bg-white rounded-xl shadow-sm p-4" id="deal-timelines" aria-labelledby="deals-title">
+    <div class="flex items-baseline justify-between mb-2">
+      <h2 id="deals-title" class="font-semibold">🤝 Deals · latest activity first</h2>
+      <a href="{{ url_for('fund.deals') }}" class="text-xs text-blue-700 underline">Deals →</a>
+    </div>
+    {% for c in timelines %}
+      <div class="border rounded-lg p-2 mb-2 text-sm" data-deal-timeline="{{ c.deal.id }}">
+        <p class="flex flex-wrap items-baseline gap-x-2">
+          <a href="{{ url_for('fund.deal_detail', deal_id=c.deal.id) }}" class="font-medium hover:underline">
+            #{{ c.deal.id }} · {{ (c.lead.title if c.lead else "?")|truncate(50) }}</a>
+          {% if c.seller %}<span class="text-xs text-slate-500">with {{ c.seller.name }}</span>{% endif %}
+          <span class="ml-auto text-xs">
+            {% if c.stage == "agreed" %}agreed at <b>{{ money(c.agreed, c.currency) }}</b>
+            {% elif c.latest %}latest offer {{ money(c.latest.amount, c.currency) }}{% endif %}
+            · asking {{ money(c.asking, c.currency) }}</span>
+        </p>
+        <ol class="mt-1 flex flex-wrap items-center gap-1 text-xs" aria-label="Stages of deal #{{ c.deal.id }}">
+          {% for st in c.steps %}
+            <li class="rounded px-1.5 py-0.5 {{ 'bg-slate-800 text-white' if loop.last else 'bg-slate-100 text-slate-700' }}"
+                title="{{ st.who or '' }} {{ st.reason or '' }}">{{ st.label }}{% if st.time %} <span class="opacity-70">{{ st.time.strftime("%H:%M") }}</span>{% endif %}</li>
+            {% if not loop.last %}<li aria-hidden="true" class="text-slate-400">→</li>{% endif %}
+          {% endfor %}
+        </ol>
+        {% if c.flags or c.waiting %}<p class="mt-1">{{ flag_list(c.flags) }} {{ waiting_list(c.waiting) }}</p>{% endif %}
+      </div>
+    {% else %}
+      <p class="text-sm text-slate-500">No deals yet. Press <b>Pursue</b> on a lead to start one.</p>
+    {% endfor %}
+  </section>
+
+  {# ---------- rule and playbook changes ---------- #}
+  <section class="bg-white rounded-xl shadow-sm p-4" id="changes" aria-labelledby="changes-title">
+    <h2 id="changes-title" class="font-semibold mb-2">📜 What the agents changed</h2>
+    <p class="text-xs text-slate-500 mb-1">Rules by the Risk agent · <a class="underline" href="{{ url_for('fund.rulebook') }}">Rulebook →</a></p>
+    <ul class="text-sm space-y-1 mb-3">
+      {% for r in changes.rules %}
+        <li><span class="text-xs rounded px-1 {{ 'bg-amber-100 text-amber-900' if r.status == 'pending_approval' else ('bg-slate-100 text-slate-600' if r.status == 'retired' else 'bg-emerald-100 text-emerald-800') }}">
+          {{- {"pending_approval": "⏳ waiting", "retired": "⏸ retired"}.get(r.status, "✓ active") }}</span>
+          #{{ r.id }} · {{ (r.reason or "")|truncate(70) }}</li>
+      {% else %}<li class="text-xs text-slate-400">No rules written by the Risk agent yet</li>{% endfor %}
+    </ul>
+    <p class="text-xs text-slate-500 mb-1">Playbook by the Market analyst · <a class="underline" href="{{ url_for('fund.markets') }}#playbook-changes">Change log →</a></p>
+    <ul class="text-sm space-y-1">
+      {% for e in changes.playbook %}{% set d = e.data %}
+        <li><span class="text-xs rounded px-1 bg-sky-100 text-sky-800">
+          {{- {"tighten": "⬆ tightened", "loosen": "⬇ loosened", "deactivate": "⏸ off", "reactivate": "▶ on"}.get(d.action, d.action) }}</span>
+          <span class="capitalize">{{ d.asset }}</span> {{ (d.trigger or "")|replace("_", " ") }} v{{ d.old_version }} → v{{ d.new_version }}
+          <span class="text-xs font-mono text-slate-500">{% for k, old in (d.old or {}).items() %}{{ k }} {{ old }} → {{ (d.new or {}).get(k) }}{{ "; " if not loop.last }}{% endfor %}</span></li>
+      {% else %}<li class="text-xs text-slate-400">No playbook changes yet</li>{% endfor %}
+    </ul>
+  </section>
+</div>

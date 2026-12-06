@@ -235,3 +235,174 @@ def feed_filters() -> list[tuple[str, str]]:
         icon, name = agent_info(a)
         options.append((a, f"{icon} {name}"))
     return options
+
+
+# ---------- Dashboard v2 (WP 7F): the story of the day ----------
+# Read-only, like the rest of this file. The fund side only: nothing here reads the Seller Sim's secret
+# prices (deals_view.board() and timeline() already keep to that).
+
+INBOX_PREVIEW = 5
+QUICK_APPROVALS = 4
+DEAL_TIMELINES = 5
+CHANGES = 3
+OUTCOME_WORDS = {"agreed": "agreed", "walked_away": "walked away", "blocked": "blocked"}
+
+
+def _plural(n: int, word: str, many: str | None = None) -> str:
+    return f"{n} {word if n == 1 else (many or word + 's')}"
+
+
+def _short(text: str, limit: int) -> str:
+    """Cut at a whole word, with an ellipsis."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",.;:-") + "…"
+
+
+def _rule_title(reason: str | None) -> str:
+    """The short name the Risk agent gives a rule: its reason up to the first colon or full stop."""
+    head = (reason or "").split(":")[0].split(".")[0]
+    return _short(head, 60)
+
+
+def inbox_preview(limit: int = INBOX_PREVIEW) -> dict:
+    """The latest seller threads, unread first (then newest), as the Inbox page shows them."""
+    from .fund import _inbox_rows
+
+    rows = _inbox_rows()  # newest first
+    rows.sort(key=lambda r: r["unread"] > 0, reverse=True)  # stable: unread first, each part still newest first
+    return {"rows": rows[:limit], "threads": len(rows), "unread": sum(r["unread"] for r in rows),
+            "more": max(len(rows) - limit, 0)}
+
+
+def quick_approvals(limit: int = QUICK_APPROVALS) -> dict:
+    """Messages waiting for a person (oldest first, as on the Approvals page) and looser rules waiting."""
+    from . import trust
+
+    items = trust.queue()
+    rules = Rule.query.filter_by(status="pending_approval").order_by(Rule.created_at, Rule.id).all()
+    return {"items": items[:limit], "more": max(len(items) - limit, 0), "total": len(items),
+            "rules": rules[:limit], "rules_more": max(len(rules) - limit, 0)}
+
+
+def markets_pnl() -> dict:
+    """The simulator in a few numbers: today's P&L, open trades with their P&L, the latest results."""
+    from . import simulator
+
+    sim = simulator.summary()
+    closed = sorted(sim["closed"], key=lambda r: r["s"].id, reverse=True)
+    return {"day_pnl": sim["day_pnl"], "total_pnl": sim["total_pnl"], "realised": sim["realised"],
+            "unrealised": sim["unrealised"], "equity": sim["equity"], "starting_cash": sim["starting_cash"],
+            "open": sim["open"], "closed": closed[:3], "closed_count": len(closed), "wins": sim["wins"],
+            "losses": sim["losses"], "win_rate": sim["win_rate"], "blocked": len(sim["blocked"]),
+            "loss_stop_hit": sim["loss_stop_hit"], "loss_limit": sim["loss_limit"]}
+
+
+def deal_timelines(limit: int = DEAL_TIMELINES) -> list[dict]:
+    """The deals with the latest activity, each with its stage steps (found → … → agreed / walked / blocked)."""
+    from .deals_view import board, timeline
+
+    cards = [c for col in board()["columns"] for c in col["cards"]]
+    cards.sort(key=lambda c: (c["last_activity"] is not None, c["last_activity"] or 0, c["deal"].id), reverse=True)
+    return [{**c, "steps": timeline(c["deal"])} for c in cards[:limit]]
+
+
+def recent_changes(limit: int = CHANGES) -> dict:
+    """The newest rules the Risk agent wrote and the newest playbook changes of the Market analyst."""
+    from .agents import market_analyst
+
+    rules = (Rule.query.filter_by(author="risk_agent").order_by(Rule.created_at.desc(), Rule.id.desc())
+             .limit(limit).all())
+    return {"rules": rules, "playbook": market_analyst.change_log(limit)}
+
+
+def _final_today(today: datetime) -> dict[str, list[Deal]]:
+    """Deals that reached agreed / walked away / blocked today: a logged stage change today, or (for a
+    stage set without an event) a deal opened today that is already final."""
+    ids = {}
+    for e in Event.query.filter(Event.ts >= today, Event.deal_id.isnot(None)).all():
+        stage = (e.data or {}).get("stage")
+        if stage in OUTCOME_WORDS and "old_stage" in (e.data or {}):
+            ids[e.deal_id] = stage
+    for d in Deal.query.filter(Deal.created_at >= today, Deal.stage.in_(tuple(OUTCOME_WORDS))):
+        ids.setdefault(d.id, d.stage)
+    out = {stage: [] for stage in OUTCOME_WORDS}
+    for deal_id, stage in ids.items():
+        deal = db.session.get(Deal, deal_id)
+        if deal is not None and deal.stage == stage:  # still in that stage now
+            out[stage].append(deal)
+    return out
+
+
+def story(now: datetime | None = None) -> list[dict]:
+    """Today in a few short lines, each with an icon and the page that shows it: what was found, which deals
+    ended and how, what was caught, which rules changed, what the markets did. All counts are Python."""
+    from .market_data import NewsItem
+    from .money import fmt
+
+    today = start_of_today_utc()
+    lines = []
+
+    found = Lead.query.filter(Lead.first_seen >= today)
+    n_found, n_urgent = found.count(), found.filter_by(urgent=True).count()
+    if n_found:
+        lines.append({"icon": "🔎", "href": url_for("fund.brief"),
+                      "text": f"Scout found {_plural(n_found, 'lead')}" + (f", {n_urgent} 🔥 urgent" if n_urgent else "")})
+
+    opened = Deal.query.filter(Deal.created_at >= today).count()
+    finals = _final_today(today)
+    if opened or any(finals.values()):
+        parts = [f"{_plural(opened, 'deal')} opened"] if opened else []
+        for d in finals["agreed"]:
+            lead = db.session.get(Lead, d.lead_id)
+            price = fmt(d.agreed_price, lead.currency if lead else "USD") if d.agreed_price is not None else "?"
+            parts.append(f"✅ {_short(lead.title, 40) if lead else f'deal #{d.id}'} agreed at {price}")
+        if finals["walked_away"]:
+            parts.append(f"🚶 {_plural(len(finals['walked_away']), 'walk-away', 'walk-aways')}")
+        if finals["blocked"]:
+            parts.append(f"⛔ {_plural(len(finals['blocked']), 'deal')} blocked")
+        lines.append({"icon": "🤝", "href": url_for("fund.deals"), "text": " · ".join(parts)})
+
+    flagged_msgs = _count_truthy(f for (f,) in Message.query.filter(Message.direction == "in",
+                                                                    Message.created_at >= today)
+                                 .with_entities(Message.guard_flags))
+    flagged_news = _count_truthy(f for (f,) in NewsItem.query.filter(NewsItem.fetched_at >= today)
+                                 .with_entities(NewsItem.guard_flags))
+    flagged_leads = _count_truthy((a or {}).get("guard_flags") for (a,) in
+                                  found.with_entities(Lead.attributes))
+    caught = []
+    if flagged_msgs:
+        caught.append(f"{_plural(flagged_msgs, 'seller message')}")
+    if flagged_leads:
+        caught.append(f"{_plural(flagged_leads, 'listing')}")
+    if flagged_news:
+        caught.append(f"{_plural(flagged_news, 'headline')}")
+    if caught:
+        lines.append({"icon": "⚠", "href": url_for("fund.dashboard", agent=FILTER_WARNINGS) + "#activity",
+                      "text": "Guard flagged " + ", ".join(caught) + " (never acted on)"})
+
+    new_rules = Rule.query.filter(Rule.author == "risk_agent", Rule.created_at >= today).all()
+    if new_rules:
+        waiting = sum(1 for r in new_rules if r.status == "pending_approval")
+        newest = _rule_title(new_rules[-1].reason)
+        lines.append({"icon": "🛡️", "href": url_for("fund.rulebook"),
+                      "text": f"Risk agent wrote {_plural(len(new_rules), 'rule')}"
+                              + (f" ({waiting} waiting for you)" if waiting else "")
+                              + (f", newest: “{newest}”" if newest else "")})
+
+    suggestions = Suggestion.query.filter(Suggestion.created_at >= today).count()
+    changes = [e for e in Event.query.filter(Event.agent == "market_analyst", Event.ts >= today)
+               if (e.data or {}).get("kind") == "change"]
+    if suggestions or changes:
+        m = markets_pnl()
+        parts = [f"{_plural(suggestions, 'market idea')}"] if suggestions else []
+        if m["closed_count"]:
+            parts.append(f"{m['closed_count']} closed ({m['wins']} won, {m['losses']} lost)")
+        if m["open"]:
+            parts.append(f"{len(m['open'])} open")
+        parts.append(f"today's simulated P&L {m['day_pnl']:+,.2f} USD")
+        if changes:
+            parts.append(f"playbook changed {_plural(len(changes), 'time')}")
+        lines.append({"icon": "📈", "href": url_for("fund.markets"), "text": " · ".join(parts)})
+    return lines

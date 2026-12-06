@@ -31,9 +31,32 @@ def dashboard():
 
     agent = request.args.get("agent") or ""
     return render_template("fund/dashboard.html", kpis=dash.kpis(), feed=dash.feed(agent), agent=agent,
-                           feed_filters=dash.feed_filters(),
+                           feed_filters=dash.feed_filters(), note=request.args.get("note"), **_today(dash),
                            leads=Lead.query.filter_by(status="new").order_by(Lead.urgent.desc(),
                                                                              Lead.first_seen.desc()).limit(5).all())
+
+
+def _today(dash) -> dict:
+    """WP 7F (Dashboard v2): the story of the day, inbox preview, quick approvals, markets P&L, deal timelines,
+    and the newest rule and playbook changes."""
+    return {"story": dash.story(), "inbox": dash.inbox_preview(), "quick": dash.quick_approvals(),
+            "pnl": dash.markets_pnl(), "timelines": dash.deal_timelines(), "changes": dash.recent_changes()}
+
+
+@bp.route("/dashboard/today")
+def dashboard_today():
+    """HTMX partial (WP 7F): everything under the workflow graph, polled every 5 s by the dashboard."""
+    from .. import dashboard as dash
+
+    return render_template("fund/_dashboard_today.html", **_today(dash))
+
+
+def _back(note: str):
+    """Where an approval button goes afterwards: the dashboard's quick approvals (form field next=dashboard)
+    or the Approvals page."""
+    if request.form.get("next") == "dashboard":
+        return redirect(url_for("fund.dashboard", note=note) + "#approve-now")
+    return redirect(url_for("fund.approvals", note=note))
 
 
 @bp.route("/dashboard/kpis")
@@ -187,8 +210,8 @@ def approve_and_send(message_id):
     if msg.direction != "out" or msg.status not in ("draft", "pending_approval"):
         abort(400)
     _ok, note = trust.approve(msg)
-    if request.form.get("next") == "approvals":
-        return redirect(url_for("fund.approvals", note=note))
+    if request.form.get("next") in ("approvals", "dashboard"):
+        return _back(note)
     deal = db.session.get(Deal, msg.deal_id) if msg.deal_id else None
     lead_id = deal.lead_id if deal else None
     return redirect(url_for("fund.lead", lead_id=lead_id, note=note) if lead_id else url_for("fund.approvals", note=note))
@@ -399,7 +422,7 @@ def approvals_reject(message_id):
 
     msg = db.session.get(Message, message_id) or abort(404)
     _ok, note = trust.reject(msg, request.form.get("reason", ""))
-    return redirect(url_for("fund.approvals", note=note))
+    return _back(note)
 
 
 @bp.route("/approvals/rules/<int:rule_id>/<decision>", methods=["POST"])
@@ -411,7 +434,7 @@ def approvals_rule(rule_id, decision):
     if decision not in ("approve", "reject"):
         abort(400)
     _ok, note = (trust.approve_rule if decision == "approve" else trust.reject_rule)(rule)
-    return redirect(url_for("fund.approvals", note=note))
+    return _back(note)
 
 
 @bp.route("/deals")

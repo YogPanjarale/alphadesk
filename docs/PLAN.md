@@ -89,7 +89,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | ✅ 7C (Rushil) | Run the markets flow end to end: news → watcher → suggestion → simulator → analyst review | A suggestion appears and is tracked through to a result |
 | ✅ 7D (Rushil) | **Live workflow view**: build the graph from the LangGraph definition, poll a state endpoint every 1–2 s, show node states, animate edges, **follow one deal** replay, red edge on caught attacks, new link when a rule is written. Put a compact version on the dashboard. | During a demo run the graph lights up step by step, and replay works |
 | ✅ 7E (Rushil) | Fix the bugs found while joining | No crashes along the demo path |
-| 7F | **Dashboard** v2: inbox preview, quick approvals, markets P&L, deal timelines, rulebook and playbook logs on their pages | The dashboard alone tells the story of the day |
+| ✅ 7F (Rushil) | **Dashboard** v2: inbox preview, quick approvals, markets P&L, deal timelines, rulebook and playbook logs on their pages | The dashboard alone tells the story of the day |
 
 ### Session 8: CHECKPOINT, the full demo runs
 | WP | Build | Done when |
