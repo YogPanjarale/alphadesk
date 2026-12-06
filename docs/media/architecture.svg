@@ -187,7 +187,7 @@
 
   <!-- Risk agent writes rules -> rules.py -->
   <path d="M365,374 H356 V644" class="data"/>
-  <text x="351" y="520" class="s" font-weight="700" transform="rotate(-90 351 520)" text-anchor="middle">writes rules</text>
+  <text x="369" y="590" class="s" font-weight="700" transform="rotate(-90 369 590)" text-anchor="middle">writes rules</text>
 
   <!-- Untrusted flows through the guard -->
   <path d="M180,261 H198" class="untrusted"/>
@@ -207,7 +207,7 @@
   <text x="1195" y="278" class="s" text-anchor="middle">message</text>
   <path d="M1185,136 V164" class="approve"/>
   <path d="M1064,250 H1118" class="flow"/>
-  <text x="1092" y="243" class="s" text-anchor="middle">draft</text>
+  <text x="1104" y="243" class="s" text-anchor="middle">draft</text>
 
   <rect x="1120" y="326" width="150" height="160" rx="6" class="code"/>
   <text x="1195" y="350" class="t mono" text-anchor="middle">✉ channel.py</text>
