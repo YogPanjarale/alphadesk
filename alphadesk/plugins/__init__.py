@@ -106,3 +106,4 @@ class SnapshotSource:
 
 # Plug-ins register themselves on import.
 from . import car, electronics, property  # noqa: E402,F401
+from . import bike, business, other  # noqa: E402,F401  (WP 5E)

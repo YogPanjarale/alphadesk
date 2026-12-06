@@ -11,7 +11,8 @@ v1 method (R4 is still open; this follows R3: we have no sold prices, so we use 
   2. Comparables = the lead's "similar" neighbours (similarity >= 0.5), best first, at most 8.
      Prices far from the others (below 50% or above 150% of their median) are dropped as outliers.
   3. Fair value = similarity-weighted median of the comparable prices. Property uses price per sq ft
-     times the lead's size.
+     times the lead's size; business uses the price / annual net profit multiple times the lead's profit
+     (WP 5E, `SIZE_ATTR`).
   4. Discount % = (fair value - asking) / fair value x 100. Positive = cheaper than fair value.
   5. Confidence 0–1 = 0.4 x (comparables / 5, max 1) + 0.3 x (1 - 3 x spread) + 0.3 x mean similarity,
      where spread = standard deviation / mean of the comparable prices. No comparables -> confidence 0,
@@ -39,7 +40,12 @@ GRAPH_ATTRS = {
     "car": ("make", "model", "year"),
     "bike": ("make", "model", "year"),
     "property": ("area", "property_type", "bedrooms"),
+    "business": ("category", "area"),  # WP 5E
+    "other": ("category", "brand", "model"),  # WP 5E
 }
+
+# Asset types valued per unit: fair value = similarity-weighted median of (price / unit) x the lead's units.
+SIZE_ATTR = {"property": "size_sqft", "business": "annual_net_profit_aed"}
 
 
 def appraise(lead: Lead) -> Valuation:
@@ -116,6 +122,28 @@ def similarity(a: Lead, b: Lead) -> float | None:
         s += 0.1 if A.get("furnished") == B.get("furnished") else 0.0
         return round(min(s, 1.0), 3)
 
+    if kind == "business" and A.get("category") and B.get("category"):  # WP 5E
+        if A["category"] != B["category"]:
+            return None
+        s = 0.6
+        s += 0.15 if A.get("area") and A.get("area") == B.get("area") else 0.0
+        pa, pb = _num(A.get("annual_net_profit_aed")), _num(B.get("annual_net_profit_aed"))
+        if pa and pb:
+            s += 0.15 * (1 - min(1.0, abs(pa - pb) / pa))
+        s += 0.1 if A.get("license") and A.get("license") == B.get("license") else 0.0
+        return round(min(s, 1.0), 3)
+
+    if kind == "other" and all(X.get(k) for X in (A, B) for k in ("category", "brand", "model")):  # WP 5E
+        if (A["category"], A["brand"], A["model"]) != (B["category"], B["brand"], B["model"]):
+            return None
+        s = 0.6
+        s += 0.2 if A.get("reference") and A.get("reference") == B.get("reference") else 0.0
+        ya, yb = _num(A.get("year")), _num(B.get("year"))
+        if ya is not None and yb is not None:
+            s += {0: 0.1, 1: 0.07, 2: 0.04}.get(int(abs(ya - yb)), 0.0)
+        s += 0.1 if A.get("box_papers") is not None and A.get("box_papers") == B.get("box_papers") else 0.0
+        return round(min(s, 1.0), 3)
+
     # Fallback (other asset types, or listings without attributes): shared words in the title.
     ta, tb = _tokens(a.title), _tokens(b.title)
     if not ta or not tb:
@@ -189,10 +217,18 @@ def graph_for(lead: Lead) -> dict:
 
 # ---------- valuation ----------
 
+def _size(lead: Lead) -> float | None:
+    """The lead's units for per-unit valuation (sq ft, annual profit), or None. See SIZE_ATTR."""
+    attr = SIZE_ATTR.get(lead.asset_type)
+    size = _num((lead.attributes or {}).get(attr)) if attr else None
+    return size if size and size > 0 else None
+
+
 def _unit_price(lead: Lead) -> float:
-    """Price used for comparing: per sq ft for property with a size, else the asking price."""
-    size = _num((lead.attributes or {}).get("size_sqft"))
-    return lead.asking_price / size if lead.asset_type == "property" and size else lead.asking_price
+    """Price used for comparing: per sq ft for property with a size, per unit of annual profit for a
+    business with a profit, else the asking price."""
+    size = _size(lead)
+    return lead.asking_price / size if size else lead.asking_price
 
 
 def _weighted_median(values: list[float], weights: list[float]) -> float:
@@ -207,8 +243,7 @@ def _weighted_median(values: list[float], weights: list[float]) -> float:
 
 
 def _value(lead: Lead, comps: list[tuple[Lead, float]]) -> Valuation:
-    per_sqft = lead.asset_type == "property" and _num((lead.attributes or {}).get("size_sqft")) and all(
-        _num((c.attributes or {}).get("size_sqft")) for c, _ in comps)
+    per_sqft = bool(_size(lead)) and all(_size(c) for c, _ in comps)  # per sq ft, or per unit of profit
     unit = _unit_price if per_sqft else (lambda l: l.asking_price)
 
     if comps:
@@ -222,7 +257,7 @@ def _value(lead: Lead, comps: list[tuple[Lead, float]]) -> Valuation:
     values = [unit(c) for c, _ in comps]
     weights = [s for _, s in comps]
     fair_unit = _weighted_median(values, weights)
-    size = _num((lead.attributes or {}).get("size_sqft"))
+    size = _size(lead)
     fair_value = round(fair_unit * size if per_sqft else fair_unit, 2)
     discount = round((fair_value - lead.asking_price) / fair_value * 100, 1)
 
@@ -232,7 +267,8 @@ def _value(lead: Lead, comps: list[tuple[Lead, float]]) -> Valuation:
                   + 0.3 * max(0.0, 1 - 3 * spread)
                   + 0.3 * statistics.mean(weights))
 
-    basis = "price per sq ft x size" if per_sqft else "asking prices"
+    basis = ("price / annual net profit multiple x profit" if lead.asset_type == "business" else
+             "price per sq ft x size") if per_sqft else "asking prices"
     return Valuation(
         lead_id=lead.id,
         fair_value=fair_value,
