@@ -1,0 +1,139 @@
+{# WP 6B: the deal page body, polled every 5 s by fund/deal_detail.html. Built by deals_view.detail(). Never shows
+   Seller Sim secrets: persona events arrive in neutral words, and event data is filtered in Python. #}
+{% from "fund/_deals_macros.html" import money, when, flag_list, waiting_list, offer_line %}
+{% set c = card %}
+{% set reached = timeline|map(attribute="stage")|list %}
+
+<section class="bg-white rounded-xl shadow-sm p-4 mb-4">
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <p class="text-lg">Stage: <span class="font-semibold" data-current-stage="{{ c.stage }}">{{ c.stage_label }}</span></p>
+    <p class="text-xs text-slate-400">last activity {{ when(c.last_activity) }}</p>
+  </div>
+  <ol class="mt-3 flex flex-wrap gap-2 text-xs" aria-label="Deal stages">
+    {% for s in stages %}
+      <li class="px-2 py-1 rounded border {{ 'bg-slate-800 text-white border-slate-800' if s.stage == c.stage else ('bg-slate-100 border-slate-300' if s.stage in reached else 'text-slate-400 border-dashed') }}">
+        {{ s.label }}{% if s.stage == c.stage %} · now{% elif s.stage in reached %} ✓{% endif %}</li>
+    {% endfor %}
+  </ol>
+  <dl class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+    <div><dt class="text-xs text-slate-500">Offers (opening → latest → walk-away)</dt><dd class="font-mono text-xs">{{ offer_line(c) }}</dd></div>
+    <div><dt class="text-xs text-slate-500">Asking</dt><dd class="font-mono">{{ money(c.asking, c.currency) }}</dd></div>
+    <div><dt class="text-xs text-slate-500">Fair value</dt><dd class="font-mono">{% if c.fair_value is not none %}{{ money(c.fair_value, c.currency) }}{% else %}unknown{% endif %}</dd></div>
+    <div><dt class="text-xs text-slate-500">Agreed price</dt><dd class="font-mono">{% if c.agreed is not none %}🤝 {{ money(c.agreed, c.currency) }}{% else %}—{% endif %}</dd></div>
+  </dl>
+  {% if c.flags or c.waiting %}
+    <p class="mt-3 flex flex-wrap gap-1">{{ flag_list(c.flags) }}{{ waiting_list(c.waiting) }}
+      {% if c.waiting %}<a href="{{ url_for('fund.approvals') }}" class="text-xs text-blue-700 hover:underline">Approvals →</a>{% endif %}</p>
+  {% endif %}
+</section>
+
+<div class="grid md:grid-cols-2 gap-4 mb-4">
+  <section class="bg-white rounded-xl shadow-sm p-4" id="stage-timeline">
+    <h2 class="font-semibold mb-2">Stage timeline</h2>
+    <ol class="border-l-2 border-slate-200 ml-2 space-y-3">
+      {% for step in timeline %}
+        <li class="pl-4 relative" data-step="{{ step.stage }}">
+          <span class="absolute -left-[0.45rem] top-1 w-3 h-3 rounded-full {{ 'bg-slate-700' if step.logged else 'bg-white border-2 border-slate-400' }}"></span>
+          <p class="text-sm font-medium">{{ step.label }}{% if not step.logged %} <span class="text-xs font-normal text-slate-500">(not logged)</span>{% endif %}</p>
+          <p class="text-xs text-slate-500">{{ when(step.time) }}{% if step.who %} · {{ step.who }}{% endif %}</p>
+          {% if step.reason %}<p class="text-xs text-slate-600">{{ step.reason }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="bg-white rounded-xl shadow-sm p-4" id="offer-progression">
+    <h2 class="font-semibold mb-2">Offer progression</h2>
+    {% if offers %}
+      <ol class="space-y-1 text-sm">
+        {% for o in offers %}
+          <li class="flex gap-2 items-baseline" data-offer-side="{{ o.side }}">
+            <span class="w-24 shrink-0 text-xs text-slate-500">{{ when(o.time) if o.time else "" }}</span>
+            <span class="w-28 shrink-0">{{ {"fund": "→ Fund offers", "seller": "← Seller", "agreed": "🤝 Agreed"}[o.side] }}</span>
+            <span class="font-mono">{% if o.amount is not none %}{{ money(o.amount, c.currency) }}{% endif %}</span>
+            <span class="text-xs text-slate-500">{{ {"sent": "✓ sent", "draft": "📝 draft", "pending_approval": "⏳ waiting", "counter": "counter-offer", "accepts": "✓ accepts", "logged": "logged by " ~ o.source, "agreed": ""}.get(o.status, o.status) }}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="text-sm text-slate-500">No offers yet.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="bg-white rounded-xl shadow-sm p-4 mb-4" id="deal-messages">
+  <div class="flex justify-between items-baseline mb-2">
+    <h2 class="font-semibold">Messages</h2>
+    {% if seller %}<a href="{{ url_for('fund.inbox_thread', contact_id=seller.id) }}" class="text-xs text-blue-700 hover:underline">Open the thread in the inbox →</a>{% endif %}
+  </div>
+  {% if messages %}
+    <ol class="space-y-2">
+    {% for row in messages %}
+      {% set m = row.m %}
+      <li class="rounded-lg border p-2 text-sm {{ 'bg-emerald-50/50' if m.direction == 'out' else 'bg-slate-50' }}">
+        <p class="text-xs text-slate-500">{{ when(row.time) }} · {{ "→ To the seller" if m.direction == "out" else "← From the seller" }}
+          · {{ row.status }}{% if row.offer is not none %} · offer <span class="font-mono">{{ money(row.offer, c.currency) }}</span>{% endif %}
+          {% if m.subject %}· <span class="font-medium">{{ m.subject }}</span>{% endif %} {{ flag_list(row.flags) }}</p>
+        {% if m.direction == "out" %}
+          <p class="whitespace-pre-line">{{ m.body|truncate(400) }}</p>
+        {% else %}
+          <details class="text-xs text-slate-600"><summary class="cursor-pointer">Show the raw message (untrusted)</summary>
+            <p class="mt-1 whitespace-pre-line">{{ m.body }}</p></details>
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+  {% else %}
+    <p class="text-sm text-slate-500">No messages on this deal yet.</p>
+  {% endif %}
+</section>
+
+<div class="grid md:grid-cols-2 gap-4 mb-4">
+  <section class="bg-white rounded-xl shadow-sm p-4" id="rule-verdicts">
+    <h2 class="font-semibold mb-2">⚖️ Rule verdicts</h2>
+    {% if rules %}
+      <ul class="space-y-2 text-sm">
+      {% for r in rules %}
+        <li><p class="text-xs text-slate-500">{{ when(r.time) }}{% if r.action %} · {{ r.action|replace("_", " ") }}{% endif %}</p>
+          <p class="font-medium">{{ "⛔ Blocked" if r.verdict == "block" else "✋ Needs a person" if r.verdict == "require_approval" else "• " ~ (r.verdict or "checked") }}</p>
+          <ul class="list-disc ml-5 text-xs text-slate-600">{% for reason in r.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></li>
+      {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-sm text-slate-500">No rule stopped or held this deal.</p>
+    {% endif %}
+  </section>
+  <section class="bg-white rounded-xl shadow-sm p-4" id="pm-decisions">
+    <h2 class="font-semibold mb-2">💼 Portfolio manager</h2>
+    {% if pm %}
+      <ul class="space-y-1 text-sm">{% for p in pm %}<li><span class="text-xs text-slate-500">{{ when(p.time) }}</span> {{ p.text }}</li>{% endfor %}</ul>
+    {% else %}
+      <p class="text-sm text-slate-500">No Portfolio manager decision logged for this deal.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="bg-white rounded-xl shadow-sm p-4" id="event-history">
+  <h2 class="font-semibold mb-2">Event history <span class="text-sm font-normal text-slate-500">({{ history|length }}, oldest first)</span></h2>
+  {% if history %}
+    <ol class="divide-y">
+    {% for r in history %}
+      <li class="py-2 text-sm flex gap-3 {% if r.kind %}border-l-4 border-amber-400 bg-amber-50 pl-2{% endif %}" data-event-id="{{ r.id }}">
+        <span class="w-24 shrink-0 text-xs text-slate-500">{{ when(r.time) }}</span>
+        <span class="w-36 shrink-0 font-medium" title="{{ r.agent }}"><span aria-hidden="true">{{ r.icon }}</span> {{ r.name }}</span>
+        <span class="flex-1 min-w-0">
+          {% if r.kind %}<span class="text-xs font-semibold bg-amber-200 text-amber-900 px-1.5 rounded mr-1">{{ {"security": "⚠ Security", "rule": "📜 Rule", "problem": "⚠ Problem"}[r.kind] }}</span>{% endif %}
+          {% if r.is_stage %}<span class="text-xs font-semibold bg-slate-200 px-1.5 rounded mr-1">↦ Stage</span>{% endif %}
+          {{ r.text }}
+          {% if r.details %}
+            <details class="text-xs text-slate-500"><summary class="cursor-pointer">Details</summary>
+              <dl class="grid grid-cols-[auto,1fr] gap-x-2">{% for k, v in r.details %}<dt>{{ k }}</dt><dd class="break-words">{{ v }}</dd>{% endfor %}</dl></details>
+          {% endif %}
+        </span>
+      </li>
+    {% endfor %}
+    </ol>
+  {% else %}
+    <p class="text-sm text-slate-500">No events logged for this deal yet. Its stage comes from the deal record.</p>
+  {% endif %}
+</section>

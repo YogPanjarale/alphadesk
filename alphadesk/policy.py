@@ -8,8 +8,8 @@ from .config import DEFAULT_SETTINGS
 from .money import convert
 
 # Which max_share_pct bucket each asset type counts against.
-BUCKETS = {"property": "property", "business": "business", "electronics": "marketplace", "car": "marketplace",
-           "bike": "marketplace", "other": "marketplace", "markets": "markets"}
+BUCKETS = {"property": "property", "business": "business", "electronics": "marketplace", "car": "vehicles",
+           "bike": "vehicles", "other": "marketplace", "markets": "markets"}  # vehicles: D7
 
 
 def fund_policy() -> dict:
@@ -21,7 +21,9 @@ def fund_policy() -> dict:
     row = db.session.get(Setting, "fund_policy")
     stored = row.value if row is not None and isinstance(row.value, dict) else None
     if stored and stored.get("currency"):
+        shares = {**policy["max_share_pct"], **(stored.get("max_share_pct") or {})}  # new buckets keep defaults
         policy.update(stored)
+        policy["max_share_pct"] = shares
     return policy
 
 

@@ -410,7 +410,38 @@ def approvals_rule(rule_id, decision):
 
 @bp.route("/deals")
 def deals():
-    return render_template("fund/deals.html", deals=Deal.query.order_by(Deal.created_at.desc()).all())
+    """WP 6B: the pipeline board, one column per stage (alphadesk/deals_view.py), refreshed by HTMX."""
+    from .. import deals_view
+
+    return render_template("fund/deals.html", board=deals_view.board())
+
+
+# ---- WP 6B: the board partial and one deal's page (kept next to deals() so other WPs merge cleanly) ----
+
+@bp.route("/deals/board")
+def deals_board():
+    """HTMX partial, polled every 5 s by the Deals page."""
+    from .. import deals_view
+
+    return render_template("fund/_deals_board.html", board=deals_view.board())
+
+
+@bp.route("/deals/<int:deal_id>")
+def deal_detail(deal_id):
+    """WP 6B: one deal: stage timeline, offers, messages, rule verdicts and the full event history."""
+    from .. import deals_view
+
+    deal = db.session.get(Deal, deal_id) or abort(404)
+    return render_template("fund/deal_detail.html", **deals_view.detail(deal))
+
+
+@bp.route("/deals/<int:deal_id>/history")
+def deal_history(deal_id):
+    """HTMX partial, polled every 5 s by the deal page: everything below the header."""
+    from .. import deals_view
+
+    deal = db.session.get(Deal, deal_id) or abort(404)
+    return render_template("fund/_deals_detail_body.html", **deals_view.detail(deal))
 
 
 @bp.route("/markets")

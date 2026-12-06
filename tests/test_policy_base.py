@@ -50,5 +50,5 @@ def test_stored_policy_in_usd(app):
 
 def test_buckets():
     assert bucket_for("property") == "property"
-    assert bucket_for("car") == bucket_for("other") == "marketplace"
+    assert bucket_for("car") == "vehicles" and bucket_for("other") == "marketplace"
     assert bucket_for("markets") == "markets"

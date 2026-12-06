@@ -1,0 +1,28 @@
+{# WP 6B: small pieces shared by the Deals board and the deal page. Status is always a word or icon, never colour alone. #}
+
+{% macro money(value, currency) -%}
+{%- if value is none -%}—
+{%- elif currency == "USD" -%}${{ "{:,.0f}".format(value) }}
+{%- else -%}{{ currency }} {{ "{:,.0f}".format(value) }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro when(t) -%}
+{%- if t -%}<time datetime="{{ t.isoformat() }}" title="{{ t.strftime('%d %b %Y %H:%M:%S') }}">{{ t.strftime("%d %b %H:%M") }}</time>
+{%- else -%}<span class="text-slate-400">time not logged</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro flag_list(flags) -%}
+{% for f in flags %}<span class="inline-block text-xs bg-amber-100 text-amber-900 border border-amber-300 px-1.5 rounded">{{ f }}</span> {% endfor %}
+{%- endmacro %}
+
+{% macro waiting_list(reasons) -%}
+{% for w in reasons %}<span class="inline-block text-xs bg-sky-50 text-sky-900 border border-sky-300 px-1.5 rounded" data-waiting>{{ w }}</span> {% endfor %}
+{%- endmacro %}
+
+{% macro offer_line(c) -%}
+{# opening offer → latest offer → walk-away #}
+<span title="Opening offer">{{ money(c.opening, c.currency) }}</span>
+→ <span title="Latest offer from the fund">{% if c.latest %}{{ money(c.latest.amount, c.currency) }}{% if c.latest.status != "sent" %} <span class="text-slate-400">({{ c.latest.status|replace("_", " ") }})</span>{% endif %}{% else %}<span class="text-slate-400">no offer yet</span>{% endif %}</span>
+→ <span title="Walk-away price: never above this">🚶 {{ money(c.walk_away, c.currency) }}</span>
+{%- endmacro %}
