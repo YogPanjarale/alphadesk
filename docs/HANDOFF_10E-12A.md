@@ -1,19 +1,24 @@
-# Handoff: 10E, 11A, 11C, 12A (unfinished, 7 Dec)
+# Handoff: 10E, 11A, 11C, 12A (finished 7 Dec)
 
-The agents stopped at the usage limit. Each branch is pushed as **WIP**. Nothing is merged into `main`.
-**Tests were not checked after they stopped.** Before merging a branch, run:
-`ALPHADESK_SCHEDULER=0 python -m pytest -q` (the base had 687 passing).
+Yog's agents stopped at the usage limit with each branch pushed as **WIP**. Rushil finished all four on 7 Dec.
+Notes for the team are in `docs/TEAM_NOTES.md` (section 4, "10E, 11A, 11C, 12A").
 
-| Branch | Done | Left |
+| Branch | Finished with | Tests |
 |---|---|---|
-| `wp-10e-eval-fixes` | Started on R73 (`market_analyst.py`, `eval10d.py`) and the Ghoster follow-ups (`closer.py`) | Finish both. Re-run the mock 10B and 10D evaluations and update `docs/results.md`. Add `tests/test_10e_*.py`. |
-| `wp-11a-ui-polish` | ~26 templates and a new `fund/display.py` (stopped while on the dashboard's top leads and the brief card) | Finish the pages. Dubai time instead of UTC (R54). Citations on the lead page (R43). Write `docs/checks/11A.md` and tests. |
-| `wp-11c-screenshots-diagram` | `scripts/screenshots.py`, 14 screenshots (taken **before** the 11A polish), `docs/media/architecture.svg` and `.png` | `docs/media/README.md`, `architecture.md` (Mermaid), `tests/test_11c_screenshots.py`. **After 11A is merged**, re-run `python scripts/screenshots.py`. |
-| `wp-12a-slides` | `docs/slides/build_deck.py`, `AlphaDesk.pptx`, README, test | Check the deck. After 11C is merged, rebuild with `python docs/slides/build_deck.py` so the screenshots go in. Fill in names and IDs, and check the AI disclosure slide. |
+| `wp-10e-eval-fixes` | R73: sized tightening, or switch the rule off. Ghoster follow-ups name no amount; the Seller Sim reads the standing offer. `docs/results.md` 10B/10C/10D re-run (mock). | `tests/test_10e_eval_fixes.py` (7); 694 pass on the branch |
+| `wp-11a-ui-polish` | Pages finished: local time (R54), citations and vector-only comparables (R43), Top leads. `docs/checks/11A.md`. | `tests/test_11a_ui_polish.py` (9); 696 pass on the branch |
+| `wp-11c-screenshots-diagram` | 15 screenshots re-taken from 10E + 11A combined; `docs/media/README.md`; `architecture.md` (Mermaid); two diagram labels fixed. | `tests/test_11c_screenshots.py` (6) |
+| `wp-12a-slides` | Deck rebuilt with the new screenshots; slide 8 and the numbers updated for 10E; PLAN, TEAM_NOTES and this file. | `tests/test_12a_deck.py` (4, needs python-pptx) |
 
-**Merge order:** 10E → 11A → 11C (then re-run the screenshots) → 12A (then rebuild the deck).
-After that: tick the rows in PLAN.md and add notes to TEAM_NOTES.md.
-**Still to do by hand:** 11B (backup video), 12B (rehearse twice), 12C (submit before 14 Dec).
+**Merge order:** 10E → 11A → 11C → 12A. Run `ALPHADESK_SCHEDULER=0 python -m pytest -q` on `main` after the last
+merge (713 with python-pptx installed).
+
+**Still to do:**
+- 12A by the team: names and IDs (slide 13 and the README Team table), check the AI disclosure slide and delete its
+  amber banner, names in the speaker notes. Then rebuild: `python docs/slides/build_deck.py`.
+- By hand: 11B (backup video), 12B (rehearse twice), 12C (submit before 14 Dec).
+
 **Notes:**
 - The Groq model is `openai/gpt-oss-120b`.
 - The offline backup starts with `flask --app alphadesk demo-offline --reset`.
+- After any UI change: `python scripts/screenshots.py`, then `python docs/slides/build_deck.py`.

@@ -33,7 +33,7 @@ TEAM_NOTES §5 (test count). If 10E re-runs an evaluation, update the number the
    other AI tools you used (`[TEAM: add any other AI tools you used]`), then delete the amber banner (the
    `WARN_BG` box in slide 12).
 3. Speaker notes say `[team]` and `[Presenter N]`: put your names in.
-4. Test count on slide 11 (687) is from TEAM_NOTES; update it if it changed.
+4. Test count on slide 11 (713) is from TEAM_NOTES; update it if it changed.
 
 ## Slides and who presents them (5 people, about 1 minute each)
 
@@ -46,7 +46,7 @@ TEAM_NOTES §5 (test count). If 10E re-runs an evaluation, update the number the
 | 5 | Negotiate: the Closer against 6 personas (93.7% captured) | 05-inbox-thread, 06-seller-sim | 2 |
 | 6 | Safety 1: the guard (71/71 attacks caught) | 07-attack-caught | 3 |
 | 7 | Safety 2: AI writes the rules, code enforces them; trust levels | 08-rulebook, 09-approvals | 3 |
-| 8 | Markets: ideas run in a simulator (honest playbook result) | 11-markets | 4 |
+| 8 | Markets: ideas run in a simulator (playbook before and after, in-sample) | 11-markets | 4 |
 | 9 | Evaluation: our team vs one AI with every tool (0 vs 56 unsafe) | | 4 |
 | 10 | Results against our targets | | 4 |
 | 11 | Tools we used | | 5 |

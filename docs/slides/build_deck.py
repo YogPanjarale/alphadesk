@@ -96,24 +96,28 @@ NUMBERS = {
     "msgs_to_scammers_on": "33",
     "msgs_to_scammers_off": "75",
     "risk_false_alarms": "0 of 4",
-    # docs/results.md · 10D (Market analyst: the simulator before and after the playbook changed)
+    # docs/results.md · 10D (Market analyst: the simulator before and after the playbook changed; re-run in 10E,
+    # where each tightening is sized from the losing trade's signal)
     "pb_suggestions": "2",
     "pb_win_rate": "50.0%",
     "pb_pnl": "+362.66 USD",
-    "pb_change": "1.0 → 1.25",
-    "pb_signal": "5.0x",
-    "pb_cap": "3.0",
+    "pb_rounds": "2",                      # "after 2 review rounds"
+    "pb_suggestions_after": "1",
+    "pb_win_rate_after": "100.0%",
+    "pb_pnl_after": "+635.81 USD",
+    "pb_change": "0.5 → 4.75",             # crude oil news rule, min_move_pct
+    "pb_change2": "3.0 → 5.5",             # price-move rule, move_x_vol
     # docs/results.md · 10D (Retrieval faithfulness, mock) and 10D live
     "faith_mock": "100.0%",
-    "faith_mock_statements": "358",
+    "faith_mock_statements": "357",
     "faith_live_python": "100.0%",
     "faith_live_llm": "57.6%",
     # docs/checks/8DE.md · live demo-check with the real LLM (R67)
     "demo_check_live": "9 / 9",
     # docs/SPEC.md §6 (fund policy defaults)
     "sim_cash": "USD 100,000",
-    # docs/TEAM_NOTES.md §5 (process notes: "currently 687 tests, all green")
-    "tests": "687",
+    # docs/TEAM_NOTES.md §5 (process notes: "currently 713 tests, all green", after 10E, 11A, 11C and 12A)
+    "tests": "713",
 }
 
 # The 13 screenshots/diagrams WP 11C delivers (paths relative to the media folder).
@@ -532,20 +536,25 @@ And trust levels decide how much a person approves: by default, every message. O
     ], size=SMALL, space_after=8)
     _rect(s, 0.6, 4.35, 6.0, 2.55, WHITE, line=LINE)
     text_box(s, 0.8, 4.45, 5.65, 2.4, [
-        {"text": "Honest result", "size": SMALL, "bold": True, "color": ACCENT, "space_after": 4},
-        {"text": f"{N['pb_suggestions']} suggestions, win rate {N['pb_win_rate']}, {N['pb_pnl']} (simulated).",
+        {"text": "Result (same data it learned from)", "size": SMALL, "bold": True, "color": ACCENT,
+         "space_after": 4},
+        {"text": f"Start: {N['pb_suggestions']} suggestions, win rate {N['pb_win_rate']}, {N['pb_pnl']} (simulated).",
          "size": SMALL},
-        {"text": f"After one loss the analyst tightened a rule ({N['pb_change']}). It changed nothing: the "
-                 f"losing signal was {N['pb_signal']}, above the highest allowed value, {N['pb_cap']}.",
+        {"text": f"After {N['pb_rounds']} reviews ({N['pb_change']}; {N['pb_change2']}): "
+                 f"{N['pb_suggestions_after']} suggestion, win rate {N['pb_win_rate_after']}, {N['pb_pnl_after']}.",
          "size": SMALL},
+        {"text": "In-sample: it filters the trades it learned from, by design. Not a profit claim.",
+         "size": SMALL, "color": MUTED},
     ], space_after=6)
     picture(s, media, "screenshots/11-markets.png", 6.9, 1.45, 5.95, 5.45, missing)
     notes(s, f"""
 PRESENTER 4 (slides 8–10, about 1 minute in total; this slide ~15 s)
 For metals, commodities and stocks, the Market watcher applies a playbook to prices and headlines and makes
 suggestion cards. Nothing is traded: each suggestion is a simulated trade with a target, a stop and an expiry.
-The Market analyst learns from the results and rewrites the playbook. Honestly, on our sample data, its one
-change made no difference, and we say so. LLMs have already seen past prices, so we judge the process, not profit.
+The Market analyst learns from the results and rewrites the playbook: after each loss, Python sizes the tightening
+from the losing trade's own signal. After two reviews the same data gives one suggestion instead of two and
+{N['pb_pnl_after']} instead of {N['pb_pnl']}. That is in-sample, so it shows the loop works, not that it would earn money.
+LLMs have already seen past prices, so we judge the process, not profit.
 """)
 
     # 9 · Ours vs single agent ---------------------------------------------------------------------

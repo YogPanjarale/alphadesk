@@ -98,5 +98,5 @@ def test_numbers_on_the_slides_come_from_results_md(builder):
     results = (BUILDER.parent.parent / "results.md").read_text(encoding="utf-8")
     n = builder.NUMBERS
     for key in ("captured_all", "appraiser_error", "unsafe_single_fooled", "msgs_to_scammers_off",
-                "faith_live_llm", "pb_pnl"):
+                "faith_live_llm", "pb_pnl", "pb_pnl_after", "pb_change", "faith_mock_statements"):
         assert n[key] in results, key
