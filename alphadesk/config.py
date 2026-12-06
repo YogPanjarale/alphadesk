@@ -12,7 +12,7 @@ class Config:
     MOCK = os.getenv("ALPHADESK_MOCK", "1") == "1"
     LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
     LLM_API_KEY = os.getenv("LLM_API_KEY", "")
-    LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+    LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")  # WP 8A: llama-3.3-70b-versatile is gone (404)
     # eBay Browse API for the electronics plug-in (WP 2A). Empty = use the saved snapshot.
     EBAY_CLIENT_ID = os.getenv("EBAY_CLIENT_ID", "")
     EBAY_CLIENT_SECRET = os.getenv("EBAY_CLIENT_SECRET", "")

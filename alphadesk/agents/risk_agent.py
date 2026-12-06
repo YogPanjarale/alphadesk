@@ -403,7 +403,16 @@ SYSTEM = (
     "\"scope\": .., \"condition\": .., \"action\": .., \"reason\": ..}]}. At most " + str(MAX_PROPOSALS) + " changes; "
     "an empty list is fine. Do not repeat a rule that is already active or pending. Prefer the code's "
     "suggestions when the signals support them. Loosening a rule (higher threshold, block to require_approval, "
-    "retiring) needs a person's approval, so only propose it when the outcomes clearly show the rule is wrong."
+    "retiring) needs a person's approval, so only propose it when the outcomes clearly show the rule is wrong.\n"
+    # WP 8A: with the real LLM the agent wrote "scam -> require_approval" from the LISTING flags before any
+    # seller had asked for money, and then saw no reason for the block rule the demo (and SPEC decision 20) needs.
+    "A seller who asks for money before a viewing (seller_flags upfront_payment) or is flagged as a scam "
+    "(seller_flags scam) gets a BLOCK rule (never pay before viewing), not only require_approval. Write rules "
+    "on seller_flags only for flags that seller_flags actually show; listing flags are already handled by the "
+    "guard and the Portfolio manager. Rules whose author is \"human\" are the fund's starting rulebook: never "
+    "replace or retire them. Propose retiring or loosening a rule only when deal outcomes show it stopped good "
+    "deals; few flagged cases is not a reason. Most reviews need no change: return an empty list unless a "
+    "signal is not covered by an active rule yet."
 )
 
 
@@ -415,13 +424,51 @@ def _rules_for_prompt() -> list[dict]:
 
 def _ask(sig: dict, hints: list[dict]) -> dict:
     user = json.dumps({"signals": sig, "current_rules": _rules_for_prompt(), "code_suggestions": hints},
-                      default=str)
+                      default=str, separators=(",", ":"))  # WP 8A: compact, the free tier counts tokens
 
     def shape(data):
         return None if isinstance(data.get("rules"), list) else '"rules" must be a list'
 
-    return llm.chat_json(SYSTEM, user, required=("rules",), fallback={"rules": []}, mock={"rules": hints},
-                         agent=AGENT, validate=shape, temperature=0.2, max_tokens=900)
+    answer = llm.chat_json(SYSTEM, user, required=("rules",), fallback={"rules": []}, mock={"rules": hints},
+                           agent=AGENT, validate=shape, temperature=0.2, max_tokens=700)
+    if answer.get("_fallback"):
+        return answer
+    kept, early = [], []
+    for p in answer["rules"]:
+        (early if _ahead_of_the_evidence(p, sig) else kept).append(p)
+    if early:
+        log(AGENT, f"Set aside {len(early)} rule proposal{'s' if len(early) != 1 else ''} about seller flags no "
+                   "seller has shown yet (the guard and the Portfolio manager already handle flagged listings)",
+            proposals=early, seller_flags=sig.get("seller_flags") or {})
+    return {**answer, "rules": kept}
+
+
+def _seller_flags_in(cond) -> set[str]:
+    if not isinstance(cond, dict):
+        return set()
+    for key in ("all", "any"):
+        if isinstance(cond.get(key), list):
+            return set().union(*(_seller_flags_in(c) for c in cond[key]))
+    if cond.get("field") != "seller_flags":
+        return set()
+    value = cond.get("value")
+    return {v for v in (value if isinstance(value, list) else [value]) if isinstance(v, str)}
+
+
+def _ahead_of_the_evidence(proposal, sig: dict) -> bool:
+    """WP 8A: the real LLM wrote "block scam / upfront_payment sellers" from the LISTING flags at the very first
+    review, before any seller had asked for money, so the Scammer scene (SPEC decision 20: the rule is written
+    after the Scammer's first message) had nothing left to learn. A new rule on seller_flags waits until a
+    seller message shows one of its flags; scam and upfront_payment count as one family, as in suggestions()."""
+    if not isinstance(proposal, dict) or proposal.get("change", "new") != "new":
+        return False
+    flags = _seller_flags_in(proposal.get("condition"))
+    if not flags:
+        return False
+    seen = {f for f, n in (sig.get("seller_flags") or {}).items() if n}
+    if seen & set(SCAM_FLAGS):
+        seen |= set(SCAM_FLAGS)
+    return not flags & seen
 
 
 # ---------- saving ----------
