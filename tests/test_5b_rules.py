@@ -255,7 +255,7 @@ def test_rulebook_page_lists_rules_and_decisions(client):
     rules.check("pursue_deal", {"asset_type": "property", "currency": "AED", "walk_away_price": 900_000})
     db.session.commit()
     html = client.get("/rulebook").get_data(as_text=True)
-    assert "the seller&#39;s flags includes upfront_payment" in html or "the seller's flags includes upfront_payment" in html
+    assert "the seller&#39;s flags include upfront payment" in html  # WP 11A: plain words
     assert "written by the Risk agent" in html and "Waiting for approval" in html and "old one" in html
     assert "maximum per deal" in html and 'action="/risk/review"' in html
     assert "maximum per deal" in client.get("/rulebook/decisions").get_data(as_text=True)
