@@ -10,8 +10,8 @@
   <div class="text-sm">
     <p class="font-medium">🔒 Always enforced first: the fund policy ({{ policy.currency }})</p>
     <p class="text-slate-600 mt-1">
-      ⛔ Block anything above <b class="font-mono">{{ policy.currency }} {{ "{:,.0f}".format(policy.max_per_deal) }}</b> per deal ·
-      ⛔ block a deal that takes committed spend above the <b class="font-mono">{{ policy.currency }} {{ "{:,.0f}".format(policy.total_budget) }}</b> budget ·
+      ⛔ Block anything above <b>{{ policy.max_per_deal|money(policy.currency) }}</b> per deal ·
+      ⛔ block a deal that takes committed spend above the <b>{{ policy.total_budget|money(policy.currency) }}</b> budget ·
       ⛔ block a deal above its asset type's share
       ({% for k, pct in (policy.max_share_pct or {}).items() %}{{ k }} {{ pct }}%{% if not loop.last %}, {% endif %}{% endfor %}).
     </p>
@@ -92,9 +92,13 @@
     <section class="bg-white rounded-xl shadow-sm p-5">
       <h2 class="font-semibold mb-2">🛡️ Risk agent</h2>
       {% if risk_events %}
-      <ul class="text-sm divide-y divide-slate-100">{% for e in risk_events %}
-        <li class="py-2"><span class="text-xs text-slate-500">{{ e.ts.strftime("%d %b %H:%M") if e.ts else "" }}</span> {{ e.message }}</li>
+      {# WP 11A: reviews that changed nothing are counted, not listed, so the rules it wrote stand out. #}
+      {% set quiet_prefix = "Risk review: 0 new active rules, 0 waiting" %}
+      {% set quiet = risk_events|rejectattr("message", "none")|map(attribute="message")|select("startingwith", quiet_prefix)|list %}
+      <ul class="text-sm divide-y divide-slate-100">{% for e in risk_events if not (e.message or "").startswith(quiet_prefix) %}
+        <li class="py-2"><span class="text-xs text-slate-500">{{ e.ts|localtime }}</span> {{ e.message|words }}</li>
       {% endfor %}</ul>
+      {% if quiet %}<p class="text-xs text-slate-400 mt-2">+ {{ quiet|length }} review{{ "" if quiet|length == 1 else "s" }} that found nothing new to change</p>{% endif %}
       {% else %}<p class="text-sm text-slate-500">The Risk agent hasn't written anything yet. Run a risk review after a deal or a scam.</p>{% endif %}
     </section>
   </aside>

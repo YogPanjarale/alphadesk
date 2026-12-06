@@ -167,7 +167,7 @@
         <ol class="mt-1 flex flex-wrap items-center gap-1 text-xs" aria-label="Stages of deal #{{ c.deal.id }}">
           {% for st in c.steps %}
             <li class="rounded px-1.5 py-0.5 {{ 'bg-slate-800 text-white' if loop.last else 'bg-slate-100 text-slate-700' }}"
-                title="{{ st.who or '' }} {{ st.reason or '' }}">{{ st.label }}{% if st.time %} <span class="opacity-70">{{ st.time.strftime("%H:%M") }}</span>{% endif %}</li>
+                title="{{ st.who or '' }} {{ st.reason or '' }}">{{ st.label }}{% if st.time %} <span class="opacity-70">{{ st.time|localtime("%H:%M") }}</span>{% endif %}</li>
             {% if not loop.last %}<li aria-hidden="true" class="text-slate-400">→</li>{% endif %}
           {% endfor %}
         </ol>

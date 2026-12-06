@@ -10,9 +10,9 @@
       <h2 id="price-scale-title" class="font-semibold">Asking price vs fair value</h2>
       <p class="text-sm {{ 'text-emerald-700' if below else 'text-amber-700' }}">
         {% if below %}▼ {{ "%.1f"|format(valuation.discount_pct) }}% below fair value
-          · about <span class="font-mono">{{ "{:,.0f}".format(price_scale.gap) }} {{ cur }}</span> under
+          · about <span class="font-semibold tabular-nums">{{ price_scale.gap|money(cur) }}</span> under
         {% else %}▲ {{ "%.1f"|format(-valuation.discount_pct) }}% above fair value
-          · about <span class="font-mono">{{ "{:,.0f}".format(price_scale.gap) }} {{ cur }}</span> over{% endif %}
+          · about <span class="font-semibold tabular-nums">{{ price_scale.gap|money(cur) }}</span> over{% endif %}
       </p>
     </div>
     <p class="text-xs text-slate-500 mb-10">Each dot is a comparable listing's asking price; the grey band is their range.</p>
@@ -34,13 +34,13 @@
       {% for c in price_scale.comps %}
         <span class="absolute top-1/2 w-2.5 h-2.5 rounded-full bg-slate-600 border border-white"
               style="left: {{ c.pos }}%; transform: translate(-50%, -50%);"
-              title="Comparable: {{ c.title }} · {{ '{:,.0f}'.format(c.price) }} {{ cur }} · {{ '%.0f'|format(c.similarity * 100) }}% similar"></span>
+              title="Comparable: {{ c.title }} · {{ c.price|money(cur) }} · {{ '%.0f'|format(c.similarity * 100) }}% similar"></span>
       {% endfor %}
       {# fair value marker, label above #}
       {% set align = "translate(0, 0)" if price_scale.fair < 12 else ("translate(-100%, 0)" if price_scale.fair > 88 else "translate(-50%, 0)") %}
       <div class="absolute bottom-full mb-1 text-xs whitespace-nowrap text-center" style="left: {{ price_scale.fair }}%; transform: {{ align }};">
         <span class="font-medium text-slate-800">◆ Fair value</span>
-        <span class="font-mono">{{ "{:,.0f}".format(valuation.fair_value) }} {{ cur }}</span>
+        <span class="font-semibold tabular-nums">{{ valuation.fair_value|money(cur) }}</span>
       </div>
       <div class="absolute -top-1 -bottom-1 w-1 bg-slate-900 rounded" style="left: {{ price_scale.fair }}%; transform: translateX(-50%);"></div>
       {# asking marker, label below #}
@@ -49,11 +49,11 @@
            style="left: {{ price_scale.asking }}%; transform: translateX(-50%);"></div>
       <div class="absolute top-full mt-1.5 text-xs whitespace-nowrap" style="left: {{ price_scale.asking }}%; transform: {{ align }};">
         <span class="font-medium {{ 'text-emerald-800' if below else 'text-amber-800' }}">▲ Asking</span>
-        <span class="font-mono">{{ "{:,.0f}".format(lead.asking_price) }} {{ cur }}</span>
+        <span class="font-semibold tabular-nums">{{ lead.asking_price|money(cur) }}</span>
       </div>
     </div>
-    <div class="flex justify-between text-[11px] text-slate-400 font-mono mx-2 mb-4" aria-hidden="true">
-      <span>{{ "{:,.0f}".format(price_scale.lo) }}</span><span>{{ "{:,.0f}".format(price_scale.hi) }} {{ cur }}</span>
+    <div class="flex justify-between text-[11px] text-slate-400 tabular-nums mx-2 mb-4" aria-hidden="true">
+      <span>{{ price_scale.lo|money(cur) }}</span><span>{{ price_scale.hi|money(cur) }}</span>
     </div>
 
     {# confidence meter #}
@@ -65,7 +65,7 @@
         <div class="h-full {{ 'bg-emerald-600' if level == 'high' else ('bg-sky-500' if level == 'medium' else 'bg-amber-500') }}"
              style="width: {{ '%.0f'|format(valuation.confidence * 100) }}%;"></div>
       </div>
-      <span class="font-mono w-12 text-right">{{ "%.0f"|format(valuation.confidence * 100) }}%</span>
+      <span class="tabular-nums w-12 text-right">{{ "%.0f"|format(valuation.confidence * 100) }}%</span>
       <span class="text-xs text-slate-600 w-40">{{ level }} · {{ valuation.comparables|length }} comparable{{ "" if valuation.comparables|length == 1 else "s" }}</span>
     </div>
   </section>

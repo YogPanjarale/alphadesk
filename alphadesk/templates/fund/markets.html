@@ -14,7 +14,7 @@
     {% if checked == 0 %}Nothing in the playbook fired (or it was already suggested).{% endif %}
     {% if chain %}<span class="text-emerald-700">Chain: {{ chain }}.</span>{% endif %}</p>
 {% endif %}
-<p class="mb-4 text-sm text-slate-500">{{ suggestions|length }} suggestions · {{ playbook|length }} active playbook criteria</p>
+<p class="mb-4 text-sm text-slate-500">{{ suggestions|length }} suggestion{{ "" if suggestions|length == 1 else "s" }} · {{ playbook|length }} active playbook criteria · prices in USD, simulated trades only</p>
 
 {# ---------- prices ---------- #}
 {% if summaries %}
@@ -22,10 +22,10 @@
   {% for s in summaries %}
     <div class="bg-white rounded-xl shadow-sm p-3">
       <p class="text-xs text-slate-500 capitalize">{{ s.asset }} <span class="text-slate-400">· {{ s.interval }}</span></p>
-      <p class="font-mono text-lg">{{ "{:,}".format(s.price) }}</p>
+      <p class="font-mono text-lg">{{ "{:,}".format(s.price) }} <span class="font-sans text-xs text-slate-400">USD</span></p>
       <p class="text-xs {{ 'text-emerald-700' if s.move_pct > 0 else ('text-red-700' if s.move_pct < 0 else 'text-slate-500') }}">
         {{ "▲" if s.move_pct > 0 else ("▼" if s.move_pct < 0 else "•") }} {{ "%+.2f"|format(s.move_pct) }}%
-        <span class="text-slate-400">on {{ s.date.strftime("%d %b") }} · usually ±{{ "%.2f"|format(s.vol_pct) }}%</span></p>
+        <span class="text-slate-400">on {{ s.date|localtime("%d %b") }} · usually ±{{ "%.2f"|format(s.vol_pct) }}%</span></p>
     </div>
   {% endfor %}
 </div>
@@ -51,7 +51,7 @@
         <div><dt class="text-xs text-slate-500">Entry</dt><dd class="font-mono">{{ "{:,}".format(s.entry) }}</dd></div>
         <div><dt class="text-xs text-slate-500">Target</dt><dd class="font-mono">{{ "{:,}".format(s.target) if s.target is not none else "–" }}</dd></div>
         <div><dt class="text-xs text-slate-500">Stop</dt><dd class="font-mono">{{ "{:,}".format(s.stop) if s.stop is not none else "–" }}</dd></div>
-        <div><dt class="text-xs text-slate-500">Expires</dt><dd>{{ s.expiry.strftime("%d %b") if s.expiry else "–" }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Expires</dt><dd>{{ s.expiry|localtime("%d %b") if s.expiry else "–" }}</dd></div>
       </dl>
       <p class="text-sm text-slate-700">{{ s.reason }}</p>
       {% if s.citations %}
@@ -78,7 +78,8 @@
   {% endfor %}
 </div>
 {% else %}
-  <p class="mb-8 text-sm text-slate-500">No suggestions yet.</p>
+  <div class="mb-8 border-2 border-dashed border-slate-300 rounded-xl p-6 text-center text-slate-500 text-sm">
+    No suggestions yet. Click <b>🔎 Check markets now</b>: the Market watcher applies the playbook to the latest prices and headlines.</div>
 {% endif %}
 
 {# ---------- simulator (WP 4E): refreshed every 5 s by HTMX ---------- #}
@@ -96,8 +97,8 @@
       {% for n in news %}
         <li class="py-2">
           <p>{% if n.guard_flags %}<span class="text-xs bg-amber-100 text-amber-800 rounded px-1.5 py-0.5 mr-1"
-             title="The guard flagged this headline, so the Market watcher skipped it">⚠ {{ n.guard_flags|join(", ") }} · blocked, not used</span>{% endif %}{{ n.title }}</p>
-          <p class="text-xs text-slate-400">{{ (n.asset or "general")|capitalize }} · {{ n.source }} · {{ n.published_at.strftime("%d %b %H:%M") if n.published_at else "" }}</p>
+             title="The guard flagged this headline, so the Market watcher skipped it">⚠ {{ n.guard_flags|words }} · blocked, not used</span>{% endif %}{{ n.title }}</p>
+          <p class="text-xs text-slate-400">{{ (n.asset or "general")|capitalize }} · {{ n.source }} · {{ n.published_at|localtime("%d %b %H:%M") if n.published_at else "" }}</p>
         </li>
       {% else %}
         <li class="py-2 text-slate-500">No headlines stored yet.</li>

@@ -15,7 +15,7 @@
                    "reactivate": "▶ Switched on"}.get(d.action, d.action) }}</span>
             <span class="font-medium capitalize">{{ d.asset }}</span> · {{ (d.trigger or "")|replace("_", " ") }}
             <span class="font-mono text-xs">#{{ d.criterion_id }} v{{ d.old_version }} → #{{ d.new_criterion_id }} v{{ d.new_version }}</span>
-            <span class="ml-auto text-xs text-slate-400">{{ e.ts.strftime("%d %b %Y %H:%M") if e.ts else "" }} UTC ·
+            <span class="ml-auto text-xs text-slate-400">{{ e.ts|localtime("%d %b %Y %H:%M") if e.ts else "" }} ·
               {{ "🤖 LLM" if d.source == "llm" else "🧪 mock" }}</span>
           </p>
           <p class="mt-1 font-mono text-xs">

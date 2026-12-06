@@ -27,13 +27,26 @@
         status: document.getElementById("workflow-compact-status"), stepMs: 350});
     </script>
   </section>
-  <section>
-    <h2 class="font-semibold mb-2">Top leads today</h2>
-    {% for l in leads %}
-      <a href="{{ url_for('fund.lead', lead_id=l.id) }}" class="block bg-white rounded-lg p-3 shadow-sm mb-2 text-sm">
-        {% if l.urgent %}🔥 Urgent · {% endif %}{{ l.title }} · <span class="font-mono">{{ "{:,.0f}".format(l.asking_price) }}</span>
+  <section id="top-leads">
+    <div class="flex items-baseline justify-between mb-2">
+      <h2 class="font-semibold">Top leads</h2>
+      <a href="{{ url_for('fund.brief') }}" class="text-xs text-blue-700 underline">Morning brief →</a>
+    </div>
+    {# WP 11A: the brief's order (🔥 urgent, then discount and confidence; guard-flagged listings last). #}
+    {% for l in leads %}{% set v = valuations.get(l.id) %}{% set flags = (l.attributes or {}).get("guard_flags") or [] %}
+      <a href="{{ url_for('fund.lead', lead_id=l.id) }}" data-top-lead="{{ l.id }}"
+         class="block bg-white rounded-lg p-3 shadow-sm mb-2 text-sm hover:ring-2 hover:ring-slate-300 {{ 'border-l-4 border-orange-500' if l.urgent }}">
+        <p class="line-clamp-2" title="{{ l.title }}">{% if l.urgent %}<span class="text-xs font-semibold bg-orange-100 text-orange-800 rounded px-1">🔥 Urgent</span> {% endif %}{{ l.title }}</p>
+        <p class="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-slate-500">
+          <span class="font-semibold text-slate-800">{{ l.asking_price|money(l.currency) }}</span>
+          {% if v and v.confidence > 0 and v.discount_pct > 0 %}<span class="text-emerald-800">▼ {{ "%.0f"|format(v.discount_pct) }}% below fair value</span>
+          {% elif v and v.confidence > 0 %}<span>at or above fair value</span>
+          {% else %}<span>fair value unknown</span>{% endif %}
+          <span>· {{ l.asset_type }}</span>
+          {% for f in flags %}<span class="font-semibold bg-rose-100 text-rose-800 rounded px-1">⚠ {{ f|words }}</span>{% endfor %}
+        </p>
       </a>
-    {% else %}<p class="text-sm text-slate-500">No leads yet. Run <b>🔎 Scan now</b> on the Morning brief.</p>{% endfor %}
+    {% else %}<p class="text-sm text-slate-500">No new leads. Run <b>🔎 Scan now</b> on the Morning brief.</p>{% endfor %}
   </section>
 
   {# WP 7F (Dashboard v2): today so far, quick approvals, inbox preview, markets P&L, deal timelines, rule and

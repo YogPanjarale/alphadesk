@@ -18,6 +18,7 @@
       <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-5 h-3 rounded bg-slate-200 border border-slate-400"></span><span><b>Shared attribute</b> (model, make, area…)</span></li>
       <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-5 h-1.5 bg-slate-600 rounded"></span><span><b>Thicker line = more similar</b>; the % is the similarity to this lead</span></li>
       <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-5 border-t-2 border-dotted border-slate-400"></span><span><b>Dotted line</b> = has this attribute</span></li>
+      <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-5 border-t-2 border-dashed border-violet-500"></span><span><b>Dashed violet</b> = found only by vector search (not in the knowledge graph)</span></li>
     </ul>
   </div>
 </section>
@@ -49,7 +50,7 @@
   function draw(els) {
     const target = els.nodes.find((n) => n.data.is_target);
     const targetId = target ? target.data.id : null;
-    let comps = 0, unused = 0;
+    let comps = 0, unused = 0, vectorOnly = 0;
     els.nodes.forEach(({data: d}) => {
       if (d.kind === "lead") {
         if (d.is_target) {
@@ -57,11 +58,13 @@
           d.display = "This lead\n" + fmt(d.price) + " " + currency;
         } else {
           comps += 1;
+          if (d.via === "vector") vectorOnly += 1;
           const used = usedIds === null || usedIds.includes(d.lead_id);
           if (!used) unused += 1;
           d.role = used ? "comp" : "unused";
           d.display = fmt(d.price) + " " + currency + (used ? "" : "\n(not used)");
-          d.tip = d.label + " · " + fmt(d.price) + " " + currency + (used ? "" : " · not used in the valuation");
+          d.tip = d.label + " · " + fmt(d.price) + " " + currency + (used ? "" : " · not used in the valuation")
+            + (d.via === "vector" ? " · found by vector search" : "");
         }
       } else {
         d.role = "attribute";
@@ -75,6 +78,7 @@
 
     status.textContent = comps
       ? comps + " similar listing" + (comps === 1 ? "" : "s") + " in the knowledge graph"
+        + (vectorOnly ? " (" + vectorOnly + " found only by vector search)" : "")
         + (unused ? " (" + unused + " not used in the valuation)" : "") + ". Click a listing to open it; drag to rearrange."
       : "No comparable listings in the knowledge graph yet: only this lead and its attributes are shown.";
 
@@ -114,6 +118,8 @@
           "label": "data(display)", "font-size": 10, "color": "#334155",
           "text-background-color": "#ffffff", "text-background-opacity": 1, "text-background-padding": 2}},
         {selector: 'edge[kind = "similar"][!toTarget]', style: {"width": 1, "line-color": "#e2e8f0"}},
+        {selector: 'edge[via = "vector"]', style: {"line-style": "dashed", "line-color": "#8b5cf6"}},
+        {selector: 'node[via = "vector"]', style: {"border-color": "#6d28d9", "border-style": "dashed"}},
       ],
     });
 

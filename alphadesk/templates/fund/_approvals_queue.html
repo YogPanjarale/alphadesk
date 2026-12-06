@@ -17,16 +17,16 @@
         <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">⏳ Waiting for approval</span>
       {% endif %}
       <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600">{{ i.kind|capitalize }}</span>
-      <span class="text-xs uppercase text-slate-400">{{ m.channel }}</span>
-      {% if m.guard_flags %}<span class="px-2 py-0.5 rounded bg-red-100 text-red-800">⚠ {{ m.guard_flags|join(", ") }}</span>{% endif %}
+      <span class="text-xs text-slate-500">{{ "💬 WhatsApp" if m.channel == "whatsapp" else "✉ Email" }}</span>
+      {% if m.guard_flags %}<span class="px-2 py-0.5 rounded bg-red-100 text-red-800">⚠ {{ m.guard_flags|words }}</span>{% endif %}
     </div>
 
     <div class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm mb-3">
       <p><span class="text-slate-500">To:</span> <span class="font-medium">{{ i.contact.name if i.contact else "?" }}</span>
         {% if i.contact and i.contact.address %}<span class="text-slate-400">· {{ i.contact.address }}</span>{% endif %}</p>
       <p><span class="text-slate-500">Lead:</span>
-        {% if i.lead %}<a class="text-indigo-600 hover:underline" href="{{ url_for('fund.lead', lead_id=i.lead.id) }}">{{ i.lead.title[:70] }}</a>{% else %}none{% endif %}
-        {% if i.deal %}<span class="text-slate-400">· deal #{{ i.deal.id }} ({{ i.deal.stage.replace('_', ' ') }})</span>{% endif %}</p>
+        {% if i.lead %}<a class="text-indigo-600 hover:underline" href="{{ url_for('fund.lead', lead_id=i.lead.id) }}">{{ i.lead.title|truncate(70) }}</a>{% else %}none{% endif %}
+        {% if i.deal %}<span class="text-slate-400">· deal #{{ i.deal.id }} ({{ i.deal.stage|words }})</span>{% endif %}</p>
       <p><span class="text-slate-500">Offer in the text:</span> <span class="font-semibold">{{ i.offer or "no amount" }}</span></p>
       <p><span class="text-slate-500">Asking:</span> {{ i.asking or "?" }} · <span class="text-slate-500">walk-away:</span> {{ i.walk_away or "not set" }}</p>
     </div>
@@ -79,7 +79,7 @@
     <div class="flex flex-wrap items-center gap-2 text-sm mb-2">
       <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">⏳ Waiting for approval</span>
       <span class="font-medium">Rule #{{ r.id }} v{{ r.version }}</span>
-      <span class="text-slate-500">scope: {{ r.scope }} · action: {{ r.action.replace('_', ' ') }} · by {{ (r.author or 'unknown').replace('_', ' ') }}</span>
+      <span class="text-slate-500">scope: {{ r.scope|words }} · action: {{ r.action|words }} · by {{ (r.author or 'unknown').replace('_', ' ') }}</span>
     </div>
     <p class="text-sm font-medium" data-rule-change>{{ r|rule_change }}</p>
     {% if r.condition is mapping and r.condition.field is defined %}
@@ -102,6 +102,6 @@
 </div>
 {% else %}
 <div class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center text-slate-500">
-  ✓ No rule changes waiting. Looser rules from the Risk agent (WP 5C) appear here; stricter ones apply at once.
+  ✓ No rule changes waiting. Looser rules from the Risk agent appear here; stricter ones apply at once.
 </div>
 {% endif %}

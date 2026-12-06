@@ -43,7 +43,7 @@ def test_lead_card_has_pursue_watch_dismiss_and_valuation(client):
     html = client.get("/brief").get_data(as_text=True)
     assert "MacBook Pro 14 M4 Max" in html
     assert "🔥 Urgent" in html  # a word, not colour alone
-    assert "50% below fair value" in html and "2,000 USD" in html and "confidence 80%" in html
+    assert "50% below fair value" in html and "$2,000" in html and "confidence 80%" in html  # WP 11A money format
     assert f'action="/leads/{lead.id}/pursue"' in html
     assert "👁 Watch" in html and "✕ Dismiss" in html
     assert "Built in work package" not in html  # the todo() placeholder is gone

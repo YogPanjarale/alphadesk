@@ -1,4 +1,3 @@
-{% from "_macros.html" import todo %}
 {% if rows %}
   <div class="bg-white rounded-xl shadow-sm divide-y">
   {% for r in rows %}
@@ -10,7 +9,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex justify-between gap-2">
           <span class="{{ 'font-semibold' if r.unread else 'font-medium' }}">{{ c.name }}</span>
-          {% if last %}<span class="text-xs text-slate-400 shrink-0">{{ last.created_at.strftime("%H:%M") }}</span>{% endif %}
+          {% if last %}<span class="text-xs text-slate-400 shrink-0">{{ last.created_at|localtime("%H:%M") }}</span>{% endif %}
         </div>
         <div class="text-xs text-slate-400">
           {{ "💬 WhatsApp" if c.channel == "whatsapp" else "✉ Email" }} · {{ c.persona|capitalize if c.persona else "no persona" }}
@@ -34,5 +33,9 @@
   {% endfor %}
   </div>
 {% else %}
-  {{ todo("3D + 7B", "No dummy sellers yet. The 6 personas (Eager, Stubborn, Haggler, Ghoster, Scammer, Attacker) are seeded later; add one by hand below to test.") }}
+  <div class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center text-slate-500">
+    <p class="font-medium">No dummy sellers yet.</p>
+    <p class="text-sm mt-1">Reset the demo on the fund's Settings page to load the six personas (Eager, Stubborn, Haggler,
+      Ghoster, Scammer, Attacker), or add one by hand below.</p>
+  </div>
 {% endif %}

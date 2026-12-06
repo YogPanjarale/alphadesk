@@ -18,7 +18,7 @@
         {% if why %}<ul class="mb-1 text-[11px] text-amber-900 space-y-0.5" data-guard-reasons>{% for r in why %}<li>🛡 Guard: {{ r }}</li>{% endfor %}</ul>{% endif %}
         <p class="whitespace-pre-line text-sm">{{ m.body }}</p>
         <p class="text-[11px] text-slate-500 text-right mt-1">
-          {{ m.created_at.strftime("%H:%M") }}
+          {{ m.created_at|localtime("%H:%M") }}
           {% if mine %} · {{ status_label(m) }}{% elif m.id in (new_ids or ()) %} · <span class="text-sky-700 font-semibold">● New</span>{% endif %}
           {% if mine and m.status in ("draft", "pending_approval") %}
             · <a href="{{ url_for('fund.approvals') }}" class="text-sky-700 underline">Review in Approvals →</a>{% endif %}
@@ -48,7 +48,7 @@
           <p class="font-semibold {{ 'line-through' if m.status == 'rejected' }}">{{ m.subject or "(no subject)" }}</p>
         </div>
         <div class="text-right shrink-0">
-          <p class="text-xs text-slate-400">{{ m.created_at.strftime("%d %b %H:%M") }}</p>
+          <p class="text-xs text-slate-400">{{ m.created_at|localtime("%d %b %H:%M") }}</p>
           {% if mine %}<p class="text-xs text-slate-600">{{ status_label(m) }}</p>
           {% elif m.id in (new_ids or ()) %}<p class="text-xs text-sky-700 font-semibold">● New</p>{% endif %}
         </div>

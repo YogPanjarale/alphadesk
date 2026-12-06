@@ -146,7 +146,16 @@ def thread(contact_id):
     return render_template("seller/thread.html", contact=contact, messages=messages, score=_score(contact_id),
                            reply_subject=_reply_subject(messages), ai=request.args.get("ai"),
                            auto=auto_reply_status(contact), auto_on=auto_reply_on(),
-                           ai_in_control=_ai_in_control(contact))
+                           ai_in_control=_ai_in_control(contact), currency=_contact_currency(contact_id))
+
+
+def _contact_currency(contact_id: int) -> str | None:
+    """WP 11A (display): the currency of the listing this seller sells, for the secret price label. None if no
+    listing is linked yet."""
+    from ..models import Lead
+
+    lead = Lead.query.filter_by(contact_id=contact_id).order_by(Lead.id.desc()).first()
+    return lead.currency if lead is not None else None
 
 
 @bp.route("/<int:contact_id>/messages")
