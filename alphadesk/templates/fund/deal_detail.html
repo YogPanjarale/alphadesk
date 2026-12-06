@@ -1,0 +1,15 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import page_title %}
+{% block content %}
+{# WP 6B: one deal. The body below the title reloads every 5 seconds (HTMX) so new events appear live. #}
+<p class="text-sm mb-2"><a href="{{ url_for('fund.deals') }}" class="text-blue-700 hover:underline">← All deals</a></p>
+{{ page_title("Deal #" ~ deal.id ~ (" · " ~ lead.title if lead else ""),
+              (lead.asset_type ~ " · " if lead else "") ~ (seller.name if seller else "no seller")) }}
+<p class="-mt-4 mb-4 text-sm flex flex-wrap gap-4">
+  {% if lead %}<a href="{{ url_for('fund.lead', lead_id=lead.id) }}" class="text-blue-700 hover:underline">🏷️ Lead page →</a>{% endif %}
+  {% if seller %}<a href="{{ url_for('fund.inbox_thread', contact_id=seller.id) }}" class="text-blue-700 hover:underline">✉ Inbox thread with {{ seller.name }} →</a>{% endif %}
+</p>
+<div id="deal-body" hx-get="{{ url_for('fund.deal_history', deal_id=deal.id) }}" hx-trigger="every 5s">
+  {% include "fund/_deals_detail_body.html" %}
+</div>
+{% endblock %}

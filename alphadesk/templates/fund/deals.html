@@ -1,7 +1,10 @@
 {% extends "fund/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
 {{ page_title("Deals", "found → contacted → negotiating → agreed / walked away / blocked") }}
-{% for d in deals %}<p>Deal {{ d.id }} · {{ d.stage }}</p>{% endfor %}
-{{ todo("6B", "Deal pipeline with each deal's event timeline") }}
+{# WP 6B: the pipeline board. HTMX reloads it every 5 seconds so stage moves by the Closer show up live. #}
+<div id="deals-board" hx-get="{{ url_for('fund.deals_board') }}" hx-trigger="every 5s">
+  {% include "fund/_deals_board.html" %}
+</div>
+<p class="mt-3 text-xs text-slate-400">Refreshes every 5 seconds. Column values: the agreed price for agreed deals, else the walk-away price (the most the fund would pay), in the fund's base currency.</p>
 {% endblock %}

@@ -1,0 +1,58 @@
+{# WP 6B: the Deals board, one column per stage. Polled every 5 s by fund/deals.html. All numbers come from deals_view.board(). #}
+{% from "fund/_deals_macros.html" import money, when, flag_list, waiting_list, offer_line %}
+{% set cur = board.currency %}
+<div class="bg-white rounded-xl shadow-sm p-4 mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" data-summary>
+  <p><span class="font-semibold" data-total>{{ board.total }}</span> deal{{ "s" if board.total != 1 }} · {{ board.open }} open</p>
+  <div class="flex-1 min-w-[16rem]">
+    <p>💰 Committed spend
+      {% if board.committed_ok %}<span class="font-mono" data-committed>{{ money(board.committed, cur) }}</span>{% else %}<span class="text-amber-800">⚠ can't be worked out (a deal has an unknown currency)</span>{% endif %}
+      of <span class="font-mono" data-budget>{{ money(board.budget, cur) }}</span> budget
+      {% if board.committed_pct is not none %}({{ board.committed_pct }}%){% endif %}
+      {% if board.over_budget %}<span class="text-xs font-semibold bg-red-100 text-red-900 px-1.5 rounded">⚠ over budget</span>{% endif %}
+    </p>
+    {% if board.committed_pct is not none %}
+      <div class="mt-1 h-2 bg-slate-100 rounded" role="img" aria-label="{{ board.committed_pct }}% of the budget committed">
+        <div class="h-2 rounded {{ 'bg-red-500' if board.over_budget else 'bg-emerald-600' }}" style="width: {{ board.committed_pct }}%"></div>
+      </div>
+    {% endif %}
+    <p class="text-xs text-slate-400">Agreed prices plus walk-away prices of open deals, the same figure the rule engine checks.</p>
+  </div>
+</div>
+
+{% if not board.total %}
+  <div class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center text-slate-500 mb-4">
+    <p class="font-medium">📭 No deals yet.</p>
+    <p class="text-sm mt-1">Pursue a lead from the <a class="underline" href="{{ url_for('fund.brief') }}">Morning brief</a> to open one.</p>
+  </div>
+{% endif %}
+
+<div class="flex gap-3 overflow-x-auto pb-2">
+{% for col in board.columns %}
+  <section class="min-w-[15rem] w-60 shrink-0 bg-slate-100 rounded-xl p-2" data-stage="{{ col.stage }}">
+    <header class="px-1 pb-2">
+      <h2 class="font-semibold">{{ col.label }} <span class="text-slate-500 font-normal" data-count>({{ col.count }})</span></h2>
+      <p class="text-xs text-slate-500"><span data-value>{{ money(col.value_base, cur) }}</span>
+        {% if col.unconverted %}· ⚠ {{ col.unconverted }} in an unknown currency{% endif %}</p>
+    </header>
+    <ol class="space-y-2">
+    {% for c in col.cards %}
+      <li data-deal-id="{{ c.deal.id }}">
+        <a href="{{ url_for('fund.deal_detail', deal_id=c.deal.id) }}" class="block bg-white rounded-lg shadow-sm p-3 text-xs hover:ring-2 hover:ring-slate-300">
+          <p class="font-medium text-sm text-slate-800">{{ c.lead.title|truncate(60) if c.lead else "Lead #" ~ c.deal.lead_id }}</p>
+          <p class="text-slate-500">#{{ c.deal.id }}{% if c.lead %} · {{ c.lead.asset_type }}{% endif %}
+            · {% if c.seller %}{{ "💬" if c.seller.channel == "whatsapp" else "✉" }} {{ c.seller.name }}{% else %}no seller{% endif %}</p>
+          <p class="mt-1 font-mono">{{ offer_line(c) }}</p>
+          {% if c.agreed is not none %}<p class="font-mono">🤝 agreed {{ money(c.agreed, c.currency) }}</p>{% endif %}
+          <p class="text-slate-500">asking <span class="font-mono">{{ money(c.asking, c.currency) }}</span>
+            · fair <span class="font-mono">{% if c.fair_value is not none %}{{ money(c.fair_value, c.currency) }}{% else %}unknown{% endif %}</span></p>
+          <p class="text-slate-400">last activity {{ when(c.last_activity) }}</p>
+          {% if c.flags or c.waiting %}<p class="mt-1 flex flex-wrap gap-1">{{ flag_list(c.flags) }}{{ waiting_list(c.waiting) }}</p>{% endif %}
+        </a>
+      </li>
+    {% else %}
+      <li class="text-xs text-slate-400 px-1">No deals here.</li>
+    {% endfor %}
+    </ol>
+  </section>
+{% endfor %}
+</div>
