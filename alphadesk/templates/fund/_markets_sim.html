@@ -1,0 +1,119 @@
+{# Simulator (WP 4E): totals, open and closed simulated trades. HTMX partial at /markets/positions, polled by
+   the Markets page. All numbers come from simulator.summary() (Python); nothing here is a real trade. #}
+{% macro money(v, sign=false) -%}
+  {%- if v is none -%}–{%- elif sign -%}{{ "{:+,.2f}".format(v) }}{%- else -%}{{ "{:,.2f}".format(v) }}{%- endif -%}
+{%- endmacro %}
+{% macro pnl(v) -%}
+  <span class="font-mono {{ 'text-emerald-700' if v > 0 else ('text-red-700' if v < 0 else 'text-slate-500') }}">
+    {{- "▲ " if v > 0 else ("▼ " if v < 0 else "• ") }}{{ money(v, true) }}</span>
+{%- endmacro %}
+{% macro price(v) -%}{{ "{:,}".format(v) if v is not none else "–" }}{%- endmacro %}
+{% macro side(s) -%}
+  <span class="text-xs uppercase rounded px-1.5 py-0.5 mr-1 {{ 'bg-emerald-100 text-emerald-800' if s.side == 'buy' else 'bg-red-100 text-red-800' }}">
+    {{- "▲ Buy" if s.side == "buy" else "▼ Sell" }}</span><span class="capitalize">{{ s.asset }}</span>
+{%- endmacro %}
+
+<section id="simulator" class="bg-white rounded-xl shadow-sm p-4 mb-8"
+         hx-get="{{ url_for('fund.market_positions') }}" hx-trigger="every 5s" hx-swap="outerHTML">
+  <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+    <div>
+      <h2 class="font-semibold">Simulator</h2>
+      <p class="text-xs text-slate-500">Every suggestion is recorded at the latest stored price with
+        {{ sim.stake_pct }}% of the starting cash, Take or Skip alike, and tracked until its target, stop or expiry.
+        Simulated only, never a real trade.
+        {% if sim.demo_clock %}Demo clock: 1 simulated day = {{ "%g"|format(sim.seconds_per_day) }} s; until a newer
+        real price arrives, prices <span class="font-medium">replay</span> the asset's own recent daily moves.{% endif %}</p>
+    </div>
+    <button class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50"
+            hx-post="{{ url_for('fund.update_positions') }}" hx-target="#simulator" hx-swap="outerHTML"
+            title="Check open trades against target, stop and expiry">⟳ Update positions now</button>
+  </div>
+  {% if updated is defined and updated is not none %}
+    <p class="mb-3 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">
+      ⟳ Positions updated: {{ updated }} trade{{ "" if updated == 1 else "s" }} closed.</p>
+  {% endif %}
+
+  {# ---------- totals ---------- #}
+  <dl class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4 text-sm">
+    <div class="bg-slate-50 rounded-lg p-2"><dt class="text-xs text-slate-500">Cash available</dt>
+      <dd class="font-mono">${{ money(sim.cash) }}</dd>
+      <dd class="text-xs text-slate-400">of ${{ money(sim.starting_cash) }} starting</dd></div>
+    <div class="bg-slate-50 rounded-lg p-2"><dt class="text-xs text-slate-500">Equity</dt>
+      <dd class="font-mono">${{ money(sim.equity) }}</dd></div>
+    <div class="bg-slate-50 rounded-lg p-2"><dt class="text-xs text-slate-500">Realised P&amp;L</dt>
+      <dd>{{ pnl(sim.realised) }}</dd></div>
+    <div class="bg-slate-50 rounded-lg p-2"><dt class="text-xs text-slate-500">Unrealised P&amp;L</dt>
+      <dd>{{ pnl(sim.unrealised) }}</dd></div>
+    <div class="bg-slate-50 rounded-lg p-2"><dt class="text-xs text-slate-500">Win rate</dt>
+      <dd class="font-mono">{{ "%.0f%%"|format(sim.win_rate) if sim.win_rate is not none else "–" }}</dd>
+      <dd class="text-xs text-slate-400">{{ sim.wins }} won · {{ sim.losses }} lost{% if sim.flat %} · {{ sim.flat }} flat{% endif %}</dd></div>
+    <div class="bg-slate-50 rounded-lg p-2"><dt class="text-xs text-slate-500">Daily loss stop</dt>
+      <dd>{% if sim.loss_stop_hit %}<span class="text-red-700 font-medium">⛔ Hit: no new trades</span>
+          {% else %}<span class="text-emerald-700">✓ Trading</span>{% endif %}</dd>
+      <dd class="text-xs text-slate-400">today {{ money(sim.day_pnl, true) }} / limit {{ money(sim.loss_limit) }}</dd></div>
+  </dl>
+
+  <p class="text-xs text-slate-500 mb-4">P&amp;L by your pick:
+    {% for p in sim.by_pick %}<span class="mr-3">{{ p.label }} ({{ p.count }}): {{ pnl(p.pnl) }}</span>{% endfor %}</p>
+
+  {# ---------- open trades ---------- #}
+  <h3 class="font-medium text-sm mb-1">⏳ Open trades ({{ sim.open|length }})</h3>
+  {% if sim.open %}
+  <div class="overflow-x-auto mb-4">
+    <table class="w-full text-sm">
+      <thead><tr class="text-left text-xs text-slate-500 border-b">
+        <th class="py-1 pr-2">Trade</th><th class="pr-2">Entry</th><th class="pr-2">Now</th><th class="pr-2">Unrealised P&amp;L</th>
+        <th class="pr-2">Target / stop</th><th class="pr-2">Expires in</th><th>Pick</th></tr></thead>
+      <tbody class="divide-y">
+      {% for r in sim.open %}
+        <tr>
+          <td class="py-1.5 pr-2">{{ side(r.s) }} <span class="text-xs text-slate-400">#{{ r.s.id }} · ${{ money(r.stake) }}</span></td>
+          <td class="pr-2 font-mono">{{ price(r.entry) }}</td>
+          <td class="pr-2 font-mono">{{ price(r.mark) }}
+            <span class="text-xs text-slate-400 font-sans">{{ {"replay": "↻ replay", "live": "● live", "entry": "= entry"}[r.kind] }}</span></td>
+          <td class="pr-2">{{ pnl(r.pnl) }} <span class="text-xs text-slate-400">({{ "%+.2f"|format(r.pnl_pct) }}%)</span></td>
+          <td class="pr-2 font-mono text-xs">🎯 {{ price(r.s.target) }} / 🛑 {{ price(r.s.stop) }}</td>
+          <td class="pr-2 text-xs">{{ "%.1f"|format(r.days_left) }} of {{ "%g"|format(r.days_total) }} days
+            {% if sim.demo_clock %}<span class="text-slate-400">(≈ {{ "%.0f"|format(r.seconds_left) }} s)</span>{% endif %}</td>
+          <td class="text-xs">{{ {"take": "✓ Take", "skip": "✗ Skip"}.get(r.s.user_pick, "–") }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="text-sm text-slate-500 mb-4">No open trades.</p>
+  {% endif %}
+
+  {# ---------- closed trades ---------- #}
+  <h3 class="font-medium text-sm mb-1">Closed trades ({{ sim.closed|length }})</h3>
+  {% if sim.closed %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead><tr class="text-left text-xs text-slate-500 border-b">
+        <th class="py-1 pr-2">Trade</th><th class="pr-2">Result</th><th class="pr-2">Entry → exit</th>
+        <th class="pr-2">P&amp;L</th><th class="pr-2">Closed</th><th>Pick</th></tr></thead>
+      <tbody class="divide-y">
+      {% for r in sim.closed %}
+        <tr>
+          <td class="py-1.5 pr-2">{{ side(r.s) }} <span class="text-xs text-slate-400">#{{ r.s.id }} · ${{ money(r.stake) }}</span></td>
+          <td class="pr-2">{{ r.label }}</td>
+          <td class="pr-2 font-mono">{{ price(r.entry) }} → {{ price(r.exit) }}</td>
+          <td class="pr-2">{{ pnl(r.pnl) }} <span class="text-xs text-slate-400">({{ "%+.2f"|format(r.pnl_pct) }}%)</span></td>
+          <td class="pr-2 text-xs text-slate-500">{{ r.at or "" }}</td>
+          <td class="text-xs">{{ {"take": "✓ Take", "skip": "✗ Skip"}.get(r.s.user_pick, "–") }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="text-sm text-slate-500">No closed trades yet.</p>
+  {% endif %}
+
+  {% if sim.blocked %}
+    <p class="mt-3 text-xs text-slate-500">⛔ Not opened ({{ sim.blocked|length }}):
+      {% for s in sim.blocked %}{{ s.side|upper }} {{ s.asset }} #{{ s.id }}{{ ", " if not loop.last }}{% endfor %}
+      (daily loss stop or no cash left; see the activity log).</p>
+  {% endif %}
+</section>
