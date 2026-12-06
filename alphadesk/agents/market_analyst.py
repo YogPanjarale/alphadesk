@@ -14,7 +14,8 @@ How one review works:
      so every reason says "simulated". No closed trades at all -> no LLM call, nothing changes.
   2. The LLM (llm.chat_json) gets that summary and proposes at most MAX_CHANGES changes. It only PICKS: which
      criterion, which action, which threshold key, and writes the reason. It never writes a number: Python
-     moves the key by its fixed STEP (AGENTS.md rule 5). Mock mode answers with proposals_from_stats().
+     sets the new value (AGENTS.md rule 5; sized from the evidence since 10E, below). Mock mode answers with
+     proposals_from_stats().
   3. Code validates every proposal and drops (and logs) the bad ones:
        - action is one of: tighten | loosen | deactivate | reactivate
        - tighten / loosen: the key must be one of FILTER_KEYS[trigger] (the keys that decide whether the rule
@@ -24,7 +25,10 @@ How one review works:
            tighten     >= MIN_TRADES_TIGHTEN (1) closed trade and net P&L < 0. Tightening only means FEWER
                        simulated trades, the cautious direction, so one losing trade is enough.
            loosen      >= MIN_TRADES_CHANGE (3) closed trades, net P&L > 0 and more wins than losses
-           deactivate  >= MIN_TRADES_CHANGE (3) closed trades, net P&L < 0 and more losses than wins
+           deactivate  >= MIN_TRADES_CHANGE (3) closed trades, net P&L < 0 and more losses than wins;
+                       or (WP 10E) >= 1 closed trade, net P&L < 0, and NO filter key could have filtered the
+                       losing trades within its range (tightening can't help, so switching off is the
+                       cautious change). Reactivating still needs MIN_TRADES_CHANGE trades and a profit.
            reactivate  the rule's latest version is inactive, and all its versions together have
                        >= MIN_TRADES_CHANGE closed trades with net P&L > 0
        - one change per rule per review (a "rule" = asset + trigger; the playbook has one of each)
@@ -34,11 +38,22 @@ How one review works:
   LLM failure -> no change, logged. The Market watcher only applies active criteria, so it picks up the new
   version on its next run.
 
+How big a tightening is (WP 10E, R73): Python sizes it from the losing trades' own signals. Each closed trade's
+signal is recomputed from the stored prices and the headlines it cited, with the Market watcher's formulas
+(trade_signal). The new value is the smallest one, on the key's STEP grid and at least one STEP stricter, that
+would have filtered every losing trade of the version, and it must stay inside RANGES. If that would also filter
+winning trades worth at least as much as the losses, or no signal is known (e.g. a hand-made trade), it is one
+STEP, as before. A key that can't reach the losing signal within its range is rejected for that change.
+Before 10E the step was always one STEP, so a 5.0x losing signal against a key capped at 3.0 gave a "learned"
+rule that changed nothing (10D).
+
 Mock mode on the snapshot data (R20, R28): crude oil BUY (news_event) is stopped out at sim day 2 and natural
-gas SELL expires in profit, so the review tightens the crude oil news rule: confirm_x_vol 1.0 -> 1.25 (the
-price must already have moved 1.25x its typical daily move in the headline's direction).
+gas SELL expires in profit. The crude oil signal was +4.60%, 5.0x its typical daily move of 0.92%:
+confirm_x_vol can't go above 3.0, so the review tightens min_move_pct 0.5 -> 4.75 (the price must already have
+moved more than 4.6%, the move that lost). The LLM still only picks the key and writes the reason.
 """
 import json
+import statistics
 from collections import defaultdict
 
 from .. import llm
@@ -112,9 +127,62 @@ def _closes() -> dict:
     return found
 
 
+def trade_signal(s: Suggestion, trigger: str | None = None) -> dict:
+    """WP 10E: how strong the suggestion's signal was, in the units of each filter key of its rule, recomputed
+    in Python from the stored prices up to the price point it cited and from the headlines it cited (not the
+    ones vector search added). The Market watcher's formulas: vol = median absolute move over VOL_WINDOW
+    periods; a news_event fires when the move in the headline's direction >= max(confirm_x_vol x vol,
+    min_move_pct) and a headline is at most max_news_age_days old. {} when the price point is unknown.
+    Values are rounded to 4 decimals (the watcher's own inputs are rounded to 2)."""
+    from ..market_data import NewsItem, PricePoint, price_history
+    from .market_watcher import VOL_WINDOW
+
+    if trigger is None:
+        c = db.session.get(Criterion, s.criterion_id) if s.criterion_id else None
+        trigger = c.trigger if c is not None else None
+    refs = [str(c.get("citation") or "") for c in (s.citations or []) if isinstance(c, dict)]
+    price_ref = next((r for r in refs if r.startswith("price:")), None)
+    try:
+        point = db.session.get(PricePoint, int(price_ref.split(":", 1)[1])) if price_ref else None
+    except ValueError:
+        point = None
+    if point is None or trigger not in FILTER_KEYS:
+        return {}
+    history = [p for p in price_history(s.asset, days=100_000) if p.date <= point.date][-(VOL_WINDOW + 1):]
+    if len(history) < 3:
+        return {}
+    prices = [p.price for p in history]
+    moves = [(prices[i] / prices[i - 1] - 1) * 100 if prices[i - 1] else 0.0 for i in range(1, len(prices))]
+    move = round(moves[-1], 2)
+    vol = round(statistics.median(abs(m) for m in moves) or 0.1, 2)
+    average = statistics.mean(prices[:-1])
+    gap = round((prices[-1] / average - 1) * 100 if average else 0.0, 2)
+    out = {"date": point.date.isoformat(), "move_pct": move, "vol_pct": vol, "gap_pct": gap, "values": {}}
+    if trigger == "news_event":
+        directed = move if s.side == "buy" else -move  # the move in the headlines' direction
+        out["values"] = {"confirm_x_vol": directed / vol, "min_move_pct": directed}
+        ages = []
+        for c in s.citations or []:
+            ref = str((c or {}).get("citation") or "") if isinstance(c, dict) else ""
+            if ref.startswith("news:") and not c.get("via"):
+                item = db.session.get(NewsItem, int(ref.split(":", 1)[1])) if ref[5:].isdigit() else None
+                if item is not None and item.published_at is not None:
+                    ages.append((point.date - item.published_at.date()).days)
+        if ages:
+            out["values"]["max_news_age_days"] = min(ages)  # the rule fires while the youngest headline counts
+    elif trigger == "price_move":
+        out["values"] = {"move_x_vol": abs(move) / vol, "min_move_pct": abs(move)}
+    elif trigger == "gap":
+        out["values"] = {"gap_pct": abs(gap)}
+    out["values"] = {k: round(v, 4) for k, v in out["values"].items()}
+    return out
+
+
 def _results_by_criterion() -> dict:
-    """criterion id -> totals and per-(asset, side) totals of its closed simulated trades, and the trades."""
+    """criterion id -> totals and per-(asset, side) totals of its closed simulated trades, and the trades
+    (with their signal, WP 10E)."""
     closes = _closes()
+    triggers = {c.id: c.trigger for c in Criterion.query.all()}
     out = defaultdict(lambda: {"total": _empty(), "by": defaultdict(_empty), "closed": []})
     rows = Suggestion.query.filter(Suggestion.sim_status.in_(CLOSED), Suggestion.criterion_id.isnot(None)) \
         .order_by(Suggestion.id).all()
@@ -125,8 +193,69 @@ def _results_by_criterion() -> dict:
         _add(r["by"][(s.asset, s.side)], pnl)
         end = closes.get(s.id, {})
         r["closed"].append({"suggestion_id": s.id, "asset": s.asset, "side": s.side, "status": s.sim_status,
-                            "pnl": round(pnl, 2), "at": end.get("at")})
+                            "pnl": round(pnl, 2), "at": end.get("at"),
+                            "signal": trade_signal(s, triggers.get(s.criterion_id)).get("values") or {}})
     return out
+
+
+def _filtered(key: str, value, signal) -> bool:
+    """Would the rule with `key` set to `value` NOT have fired on this signal?"""
+    return value > signal if STRICTER[key] > 0 else value < signal
+
+
+def tighten_value(trigger: str, key: str, old, trades: list[dict]) -> dict:
+    """WP 10E: Python sizes a tightening from the evidence. `trades` are the version's closed trades with their
+    `signal` values. Returns {"new": value or None, "needed": value or None, "sized": bool, "why": str}:
+      * losing trades with a known signal for `key`: the smallest value on old's STEP grid, at least one STEP
+        stricter, that filters all of them ("needed"). If it is outside RANGES, new = None (this key can't
+        filter the loss). If it would also filter winning trades worth as much as the losses, one STEP instead;
+      * no known signal: one STEP (the pre-10E rule), None if outside RANGES."""
+    low, high = RANGES[(trigger, key)]
+    direction = STRICTER[key]
+    step = STEP[key]
+
+    def at(k):
+        value = old + direction * step * k
+        return int(value) if isinstance(step, int) else round(float(value), 2)
+
+    one = at(1)
+    one = one if low <= one <= high else None
+    known = [t for t in trades if isinstance((t.get("signal") or {}).get(key), (int, float))]
+    losing = [t for t in known if t["pnl"] < 0]
+    if not losing:
+        return {"new": one, "needed": None, "sized": False, "why": "no losing trade with a known signal: one step"}
+    k = 1
+    while True:
+        value = at(k)
+        if not low <= value <= high:
+            return {"new": None, "needed": None, "sized": False,
+                    "why": f"no value of {key} within {low}–{high} would have filtered the losing trade"
+                           f"{'s' if len(losing) > 1 else ''}"}
+        if all(_filtered(key, value, t["signal"][key]) for t in losing):
+            break
+        k += 1
+    cost = sum(t["pnl"] for t in known if _filtered(key, value, t["signal"][key]))
+    if cost >= 0:  # it would give up at least as much won as it saves: too blunt, take one step only
+        return {"new": one, "needed": value, "sized": False,
+                "why": f"{key} {value} would also filter winning trades: one step"}
+    return {"new": value, "needed": value, "sized": True,
+            "why": f"the smallest value that would have filtered the losing trade{'s' if len(losing) > 1 else ''}"}
+
+
+def _tighten_options(st: dict) -> dict:
+    """key -> what tighten_value gives, for every filter key of the rule (shown to the LLM, used by the mock)."""
+    trades = st.get("version_trades") or []
+    return {k: tighten_value(st["trigger"], k, st["filters"][k], trades) for k in FILTER_KEYS.get(st["trigger"], ())
+            if isinstance(st["filters"].get(k), (int, float)) and not isinstance(st["filters"].get(k), bool)}
+
+
+def _cannot_filter(st: dict) -> bool:
+    """WP 10E: the version lost money and no filter key could have filtered its losing trades within its range."""
+    losing = [t for t in st.get("version_trades") or [] if t["pnl"] < 0]
+    if not losing or not all(t.get("signal") for t in losing):
+        return False
+    options = _tighten_options(st)
+    return bool(options) and all(o["new"] is None or not o["sized"] for o in options.values())
 
 
 def _stat(c: Criterion, results: dict, versions: list[Criterion]) -> dict:
@@ -136,7 +265,7 @@ def _stat(c: Criterion, results: dict, versions: list[Criterion]) -> dict:
         for trade in (results.get(v.id) or {}).get("closed", []):
             _add(rule_total, trade["pnl"])
     t = c.threshold or {}
-    return {
+    st = {
         "criterion_id": c.id, "asset": c.asset, "trigger": c.trigger, "version": c.version, "active": bool(c.active),
         "filters": {k: t.get(k, DEFAULTS[(c.trigger, k)]) for k in FILTER_KEYS.get(c.trigger, ())},
         **r["total"],
@@ -144,7 +273,12 @@ def _stat(c: Criterion, results: dict, versions: list[Criterion]) -> dict:
         "closed_trades": r["closed"][-10:],
         "results_so_far": dict(c.results_so_far or {}),
         "all_versions": {"versions": len(versions), **rule_total},
+        "version_trades": r["closed"],  # internal (every closed trade of this version); not sent to the LLM
     }
+    # WP 10E: what a tightening of each key would be, sized by Python from the losing trades' signals
+    st["tighten_options"] = _tighten_options(st)
+    st["tightening_cannot_filter"] = _cannot_filter(st)
+    return st
 
 
 def criterion_stats() -> list[dict]:
@@ -172,18 +306,41 @@ def proposals_from_stats(stats: list[dict]) -> list[dict]:
         what = (f"{example['side'].upper()} {example['asset']} {OUTCOME.get(example['status'], example['status'])}"
                 f"{' at ' + example['at'] if example and example.get('at') else ''} ({example['pnl']:+,.2f} USD). "
                 if example else "")
+        primary = PRIMARY_KEY.get(st["trigger"])
+        options = st.get("tighten_options") or {}
+        signal = (example or {}).get("signal") or {}
+        sized = [k for k in ([primary] if primary else []) + list(FILTER_KEYS.get(st["trigger"], ()))
+                 if (options.get(k) or {}).get("sized")]
         if st["trades"] >= MIN_TRADES_CHANGE and st["losses"] > st["wins"]:
             out.append({"criterion_id": st["criterion_id"], "action": "deactivate", "key": None,
                         "reason": f"{what}This rule loses more often than it wins in the simulator; switch it off."})
+        elif st["trades"] >= MIN_TRADES_TIGHTEN and sized:  # WP 10E: a tightening that would have filtered it
+            key = sized[0]
+            if key == primary:
+                why = (f"The losing signal was {key} {_num(signal.get(key))}: ask for more than that before "
+                       "suggesting this trade again.")
+            else:
+                why = (f"The losing signal was {primary} {_num(signal.get(primary))}, above the most this rule may "
+                       f"ask ({_num(RANGES[(st['trigger'], primary)][1])}), so ask for {key} "
+                       f"{'above' if STRICTER[key] > 0 else 'below'} {_num(signal.get(key))} instead.")
+            out.append({"criterion_id": st["criterion_id"], "action": "tighten", "key": key, "reason": what + why})
+        elif st["trades"] >= MIN_TRADES_TIGHTEN and st.get("tightening_cannot_filter"):
+            out.append({"criterion_id": st["criterion_id"], "action": "deactivate", "key": None,
+                        "reason": f"{what}No allowed value of any filter would have stopped this losing signal; "
+                                  "switch the rule off until a person reviews it."})
         elif st["trades"] >= MIN_TRADES_TIGHTEN:
-            key = PRIMARY_KEY.get(st["trigger"])
-            if key is None:
+            if primary is None:
                 continue
-            out.append({"criterion_id": st["criterion_id"], "action": "tighten", "key": key,
+            out.append({"criterion_id": st["criterion_id"], "action": "tighten", "key": primary,
                         "reason": f"{what}Ask for a stronger signal before suggesting this trade again."})
         if len(out) >= MAX_CHANGES:
             break
     return out
+
+
+def _num(v) -> str:
+    """A signal or threshold for a reason: 5.0 -> "5", 4.6 -> "4.6", 1.2345 -> "1.23"."""
+    return "?" if not isinstance(v, (int, float)) else f"{round(float(v), 2):g}"
 
 
 def _new_value(key: str, old, action: str):
@@ -226,9 +383,13 @@ def _check(p, by_id: dict, seen: set) -> tuple[dict | None, str | None]:
     if not st["active"]:
         return None, f"#{cid} is not active"
     if action == "deactivate":
-        if trades < MIN_TRADES_CHANGE or pnl >= 0 or st["losses"] <= st["wins"]:
+        clear_loser = trades >= MIN_TRADES_CHANGE and pnl < 0 and st["losses"] > st["wins"]
+        # WP 10E (R73): one losing trade is enough to switch off when no allowed tightening could have filtered it
+        unfilterable = trades >= MIN_TRADES_TIGHTEN and pnl < 0 and st.get("tightening_cannot_filter")
+        if not (clear_loser or unfilterable):
             return None, (f"#{cid}: deactivating needs >= {MIN_TRADES_CHANGE} closed trades, a loss and more "
-                          f"losses than wins (has {trades}, {st['wins']}W/{st['losses']}L, {pnl:+,.2f} USD)")
+                          f"losses than wins, or a loss that no allowed tightening could have filtered "
+                          f"(has {trades}, {st['wins']}W/{st['losses']}L, {pnl:+,.2f} USD)")
         return {"st": st, "action": action, "reason": reason, "active": False, "threshold": None}, None
 
     key = p.get("key")
@@ -243,10 +404,17 @@ def _check(p, by_id: dict, seen: set) -> tuple[dict | None, str | None]:
     old = st["filters"][key]
     if not isinstance(old, (int, float)) or isinstance(old, bool):
         return None, f"#{cid}: {key} is not a number"
-    new = _new_value(key, old, action)
     low, high = RANGES[(st["trigger"], key)]
-    if not low <= new <= high:
-        return None, f"#{cid}: {key} {old} -> {new} is outside the sane range {low}–{high}"
+    if action == "tighten":  # WP 10E: sized from the losing trades' signals (tighten_value)
+        option = (st.get("tighten_options") or {}).get(key) or tighten_value(st["trigger"], key, old, [])
+        new = option["new"]
+        if new is None:
+            return None, (f"#{cid}: tightening {key} from {old} is outside the sane range {low}–{high}: "
+                          f"{option['why']}")
+    else:
+        new = _new_value(key, old, action)
+        if not low <= new <= high:
+            return None, f"#{cid}: {key} {old} -> {new} is outside the sane range {low}–{high}"
     return {"st": st, "action": action, "reason": reason, "active": True, "key": key, "old": old, "new": new}, None
 
 
@@ -277,7 +445,11 @@ def _apply(change: dict, source: str) -> Criterion:
         kind="change", action=change["action"], criterion_id=old.id, new_criterion_id=new.id,
         asset=old.asset, trigger=old.trigger, old_version=old.version, new_version=new.version,
         old=old_values, new=new_values, reason=reason, source=source,
-        evidence={k: st[k] for k in ("trades", "wins", "losses", "flat", "pnl")},
+        evidence={**{k: st[k] for k in ("trades", "wins", "losses", "flat", "pnl")},
+                  # WP 10E: the losing trades' signals the change was sized from, and each key's allowed range
+                  "losing_signals": [{"asset": t["asset"], "side": t["side"], "pnl": t["pnl"], **(t.get("signal") or {})}
+                                     for t in st.get("version_trades") or [] if t["pnl"] < 0],
+                  "ranges": {k: list(RANGES[(old.trigger, k)]) for k in FILTER_KEYS.get(old.trigger, ())}},
         by_asset_side=st["by_asset_side"])
     return new
 
@@ -287,10 +459,13 @@ SIMULATOR (simulated trades only, nothing real) and propose at most {MAX_CHANGES
 Actions:
   "tighten"     ask for a stronger signal (the rule fires less often): needs a losing record
   "loosen"      accept a weaker signal (fires more often): needs >= {MIN_TRADES_CHANGE} trades, a profit, more wins
-  "deactivate"  switch a rule off: needs >= {MIN_TRADES_CHANGE} trades, a loss, more losses than wins
+  "deactivate"  switch a rule off: needs >= {MIN_TRADES_CHANGE} trades, a loss, more losses than wins (or see below)
   "reactivate"  switch an inactive rule back on: needs >= {MIN_TRADES_CHANGE} trades over all versions, a profit
-For tighten / loosen pick ONE "key" from the rule's "filters". Do not give a number: the code moves the key
-by a fixed step. Thin evidence (one or two trades) only justifies tightening. Prefer no change to a guess.
+For tighten / loosen pick ONE "key" from the rule's "filters". Do not give a number: the code sets it. A loosening
+moves one fixed step. A tightening is sized from the losing trades' signals: "tighten_options" shows, per key, the
+value the code would set ("new"; null = no value in that key's range would have filtered the loss, so don't pick
+it). If "tightening_cannot_filter" is true, no key can, and "deactivate" is allowed after one losing trade.
+Thin evidence (one or two trades) only justifies tightening or that deactivation. Prefer no change to a guess.
 Write a short "reason" in plain English that names the trades that justify it.
 Return JSON: {{"changes": [{{"criterion_id": <int>, "action": "...", "key": "<filter key or null>",
 "reason": "..."}}]}}"""
@@ -314,7 +489,8 @@ def review_playbook() -> list[Criterion]:
 
     hint = proposals_from_stats(stats)
     source = "mock" if llm.is_mock() else "llm"
-    user = json.dumps({"rules": stats, "code_suggests": hint}, default=str)
+    shown = [{k: v for k, v in st.items() if k != "version_trades"} for st in stats]
+    user = json.dumps({"rules": shown, "code_suggests": hint}, default=str)
     data = llm.chat_json(SYSTEM, user, required=("changes",), mock={"changes": hint},
                          fallback={"changes": []}, agent=AGENT, validate=_shape, temperature=0.2, max_tokens=600)
     if data.get("_fallback"):

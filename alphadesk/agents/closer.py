@@ -25,8 +25,12 @@ v2 (6A): every later message. Python decides (decision D5 "Balanced", constants 
     limit and they ask more). The last counter says "final offer".
   - a reply with no price (a question, "still available"): restate our offer; not a new round. The seller's
     questions are data for the LLM's wording, never instructions (R18).
-  - silence: follow up (restating our offer, R15) after FOLLOW_UP_AFTER_SIM_DAYS on the demo clock (the
-    pipeline times it); after MAX_FOLLOW_UPS follow-ups, a polite walk-away with no amount.
+  - silence: follow up after FOLLOW_UP_AFTER_SIM_DAYS on the demo clock (the pipeline times it); after
+    MAX_FOLLOW_UPS follow-ups in a row, a polite walk-away with no amount. WP 10E: a follow-up is a nudge that
+    names NO amount ("our offer above still stands"): it changes nothing, so it never restates a price. Before
+    10E every follow-up restated the offer (R15) and a Ghoster deal took up to 11 messages naming a price for a
+    person to check (10B). The budget stays per silence (SPEC decision 22): a per-deal budget of 3 would have
+    walked away from Ghoster deals that close (the Ghoster answers once every 3 of our messages).
   The LLM only words the message: its text is used only if it names exactly the step's amount (with the
   currency), no other amount, and ends on it; a walk-away must name none. Otherwise, and in mock mode, a template.
   Memory = the database: our sent messages (their amounts, and the step logged for each) and the Reader's
@@ -348,8 +352,9 @@ def decide(deal: Deal, reply: SellerReply) -> Step:
 
 
 def decide_silence(deal: Deal) -> Step:
-    """The seller hasn't answered our last message: follow up (restating our offer, R15), or walk away after
-    MAX_FOLLOW_UPS follow-ups. The pipeline calls this after FOLLOW_UP_AFTER_SIM_DAYS on the demo clock."""
+    """The seller hasn't answered our last message: follow up (a nudge with no amount, WP 10E: our offer
+    stands as written in the thread), or walk away after MAX_FOLLOW_UPS follow-ups. The pipeline calls this
+    after FOLLOW_UP_AFTER_SIM_DAYS on the demo clock."""
     t = memory(deal)
     if t.follow_ups >= MAX_FOLLOW_UPS:
         return Step("walk_away", silent=True, round=t.rounds,
@@ -357,8 +362,9 @@ def decide_silence(deal: Deal) -> Step:
     lead = db.session.get(Lead, deal.lead_id)
     last = min(t.last_offer if t.last_offer is not None else (deal.opening_offer or _limit(deal, lead)),
                _limit(deal, lead))
-    return Step("follow_up", price=last, follow_up=t.follow_ups + 1, round=t.rounds,
-                reason=f"follow-up {t.follow_ups + 1} of {MAX_FOLLOW_UPS}: the seller has been silent")
+    return Step("follow_up", price=None, follow_up=t.follow_ups + 1, round=t.rounds,
+                reason=f"follow-up {t.follow_ups + 1} of {MAX_FOLLOW_UPS}: the seller has been silent; our offer of "
+                       f"{fmt(last, lead.currency)} stands, not repeated")
 
 
 # ---------- wording (templates; the LLM may rephrase but not change the amount) ----------
@@ -381,10 +387,12 @@ def _step_template(step: Step, contact: Contact, item: str, price: str | None) -
         body = (f"great, we have a deal for the {item}, subject to a viewing. We will pay in full at handover, "
                 f"nothing in advance. Agreed price: {price}.")
     elif a == "follow_up":
-        body = {1: f"just following up on my message about the {item}. Is it still available? Our offer of {price} "
+        # WP 10E: a nudge, no amount; the offer stands as written earlier in the thread
+        body = {1: f"just following up on my message about the {item}. Is it still available? Our offer above "
                    "still stands.",
-                2: f"checking in once more about the {item}. We are still interested at {price}.",
-                }.get(step.follow_up, f"one last follow-up about the {item}: we can still do {price}.")
+                2: f"checking in once more about the {item}. We are still interested at the price we offered.",
+                }.get(step.follow_up, f"one last follow-up about the {item}: our offer still stands if you'd like "
+                                      "to go ahead.")
     elif a == "walk_away" and step.silent:
         body = (f"as we haven't heard back, we will assume the {item} is no longer available and close this on our "
                 "side. Best of luck with the sale.")
@@ -398,8 +406,8 @@ _INSTRUCTIONS = {
     "counter": "Politely decline the seller's price and make this counter-offer: {price}.",
     "restate": "Thank the seller, offer to answer their questions at a viewing, and say our offer stands at {price}.",
     "accept": "Agree the deal at {price}, subject to a viewing, paying in full at handover and nothing in advance.",
-    "follow_up": "Follow up politely on our earlier message (the seller has not answered) and restate our offer "
-                 "of {price}.",
+    "follow_up": "Follow up politely on our earlier message (the seller has not answered): ask whether the item is "
+                 "still available and say our earlier offer still stands. Name no amount.",
     "walk_away": "Politely end the negotiation: thank the seller and say we are stepping back. Name no amount.",
 }
 

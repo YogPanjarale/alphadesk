@@ -225,19 +225,18 @@ def _playbook() -> dict:
 
 
 def _strength(s: Suggestion) -> dict | None:
-    """How strong a news_event / price_move / gap signal was, in the units of the key the analyst moves."""
-    from .agents.market_analyst import PRIMARY_KEY
-    from .agents.market_watcher import asset_summary
+    """How strong a news_event / price_move / gap signal was: the rule's primary key and every filter key's value,
+    recomputed by the Market analyst's own code (`trade_signal`, WP 10E) from the prices and headlines cited."""
+    from .agents.market_analyst import PRIMARY_KEY, trade_signal
 
     c = db.session.get(Criterion, s.criterion_id)
-    summ = asset_summary(s.asset)
-    if c is None or summ is None:
+    if c is None:
         return None
+    values = trade_signal(s, c.trigger).get("values") or {}
     key = PRIMARY_KEY.get(c.trigger)
-    vol = summ["vol_pct"] or 0.1
-    value = {"confirm_x_vol": abs(summ["move_pct"]) / vol, "move_x_vol": abs(summ["move_pct"]) / vol,
-             "gap_pct": abs(summ["gap_pct"])}.get(key)
-    return {"key": key, "signal": round(value, 2) if value is not None else None, "trigger": c.trigger}
+    signal = values.get(key)
+    return {"key": key, "signal": round(signal, 2) if signal is not None else None, "trigger": c.trigger,
+            "criterion_id": c.id, "values": values}
 
 
 def _market_run(playbook: dict | None = None) -> dict:
@@ -273,7 +272,8 @@ def _market_run(playbook: dict | None = None) -> dict:
                 if isinstance(old, dict) and isinstance(new, dict) and key:
                     old, new = old.get(key), new.get(key)
                 changed.append({"criterion": d.get("criterion_id"), "key": key, "old": old, "new": new,
-                                "action": d.get("action"), "reason": (d.get("reason") or "").strip()})
+                                "action": d.get("action"), "asset": d.get("asset"), "trigger": d.get("trigger"),
+                                "reason": (d.get("reason") or "").strip()})
         return {"trades": trades, "changes": changed, "change_ids": changes, "playbook": _playbook()}
 
 
@@ -285,57 +285,96 @@ def _totals(trades: list[dict]) -> dict:
             "pnl": round(sum(t["pnl"] for t in closed), 2)}
 
 
-def playbook_before_after() -> dict:
-    from .agents.market_analyst import RANGES
+MAX_PLAYBOOK_ROUNDS = 4  # the markets demo again with each new playbook, until the analyst changes nothing
 
-    before = _market_run()
-    after = _market_run(before["playbook"])
-    for t in before["trades"]:
-        if t["pnl"] < 0 and t.get("key"):
-            trig = t["rule"].split(" ")[0]
-            new = next((c["new"] for c in before["changes"] if c["key"] == t["key"]), None)
-            top = RANGES.get((trig, t["key"]), (None, None))[1]
-            t["tighten_to"] = new
-            t["filtered_by_change"] = new is not None and t["signal"] is not None and t["signal"] < new
+
+def playbook_before_after(max_rounds: int = MAX_PLAYBOOK_ROUNDS) -> dict:
+    """The markets demo with the starting playbook (round 1), then again with the playbook the analyst ended
+    with, and so on until a round changes nothing (WP 10E: a second rule can take over the trade a first one
+    was tightened against). For each losing trade: the change made to its rule, and whether that change would
+    have filtered it (exact, from the trade's own signal)."""
+    from .agents.market_analyst import RANGES, _filtered
+
+    rounds = [_market_run()]
+    while rounds[-1]["changes"] and len(rounds) < max_rounds:
+        rounds.append(_market_run(rounds[-1]["playbook"]))
+    for r in rounds:
+        r["totals"] = _totals(r["trades"])
+        for t in r["trades"]:
+            if t["pnl"] >= 0 or t.get("criterion_id") is None:
+                continue
+            change = next((c for c in r["changes"] if c["criterion"] == t["criterion_id"]), None)
+            t["change"] = change
+            values = t.get("values") or {}
+            if change and change["action"] in ("tighten", "loosen") and values.get(change["key"]) is not None:
+                t["filtered_by_change"] = _filtered(change["key"], change["new"], values[change["key"]])
+            elif change and change["action"] == "deactivate":
+                t["filtered_by_change"] = True
+            else:
+                t["filtered_by_change"] = False
+            top = RANGES.get((t["trigger"], t["key"]), (None, None))[1]
             t["max_allowed"] = top
-            t["any_tightening_could"] = top is not None and t["signal"] is not None and t["signal"] < top
-    return {"before": {**before, "totals": _totals(before["trades"])},
-            "after": {**after, "totals": _totals(after["trades"])}}
+            t["primary_could"] = top is not None and t["signal"] is not None and t["signal"] < top
+    return {"rounds": rounds, "before": rounds[0], "after": rounds[-1]}
+
+
+def _round_name(i: int) -> str:
+    if i == 0:
+        return "1 · starting playbook (v1)"
+    return f"{i + 1} · after the analyst's {'1st' if i == 1 else '2nd' if i == 2 else '3rd' if i == 3 else f'{i}th'} review"
 
 
 def markdown_playbook(res: dict) -> str:
-    b, a = res["before"], res["after"]
+    rounds = res["rounds"]
+    b, a = rounds[0], rounds[-1]
 
     def money(v):
         return f"{v:+,.2f} USD"
 
     lines = ["## 10D · Market analyst: the simulator before and after the playbook changed", "",
              "`flask --app alphadesk evaluate playbook --write` · mock mode · the markets snapshot (generated "
-             "prices, fictional headlines). **In-sample**: v2 is run on the same data v1 learned from, so this "
-             "shows what the change does, not that it would earn money (R28, R42).", "",
-             "| Playbook | Suggestions | Closed | Won | Lost | Win rate | Simulated P&L |", "|---|---|---|---|---|---|---|"]
-    for name, r in (("v1 (starting playbook)", b), ("v2 (after the analyst's change)", a)):
+             "prices, fictional headlines). Round 1 runs the markets demo with the starting playbook; each later round "
+             "runs it again, from scratch, with the playbook the analyst ended the previous round with, until a "
+             "round changes nothing. **In-sample**: every round runs on the same data the analyst learned from, so "
+             "this shows what the changes do, not that they would earn money (R28, R42).", "",
+             "| Round · playbook | Suggestions | Closed | Won | Lost | Win rate | Simulated P&L |",
+             "|---|---|---|---|---|---|---|"]
+    for i, r in enumerate(rounds):
         t = r["totals"]
-        lines.append(f"| {name} | {t['suggestions']} | {t['closed']} | {t['wins']} | {t['losses']} | "
+        lines.append(f"| {_round_name(i)} | {t['suggestions']} | {t['closed']} | {t['wins']} | {t['losses']} | "
                      f"{'-' if t['win_rate'] is None else str(t['win_rate']) + '%'} | {money(t['pnl'])} |")
-    lines += ["", "**What changed:** " + ("; ".join(
-        f"{c['action']} {c['key'] or ''} {c['old']} → {c['new']} (“{(c['reason'] or '')[:120].strip()}”)" for c in b["changes"])
-        or "nothing"), ""]
-    lines += ["| v1 trade | Rule | Result | Signal strength | After the change |", "|---|---|---|---|---|"]
-    for t in b["trades"]:
-        after = "-"
-        if t.get("tighten_to") is not None:
-            after = f"needs {t['tighten_to']}: {'filtered' if t['filtered_by_change'] else 'still fires'}"
-            if not t["any_tightening_could"]:
-                after += f" (even the highest value the analyst may set, {t['max_allowed']}, lets it through)"
-        lines.append(f"| {t['side'].upper()} {t['asset']} | {t['rule']} | {t['status'].replace('_', ' ')} {money(t['pnl'])} | "
-                     f"{t.get('signal', '-')} ({t.get('key', '-')}) | {after} |")
-    stuck = [t for t in b["trades"] if t.get("tighten_to") is not None and not t["any_tightening_could"]]
-    if b["totals"] == a["totals"]:
-        lines += ["", "**Finding: the change made no difference here.** v2 makes the same suggestions with the same "
-                      "results." + (f" The losing signal was {stuck[0]['signal']}x the typical move, so no allowed "
-                                    f"value of {stuck[0]['key']} (at most {stuck[0]['max_allowed']}) filters it: "
-                                    "tightening one step at a time can't stop this trade." if stuck else "")]
+    lines += ["", "**What the analyst changed in each round** (a new version of the rule each time, with its reason):", ""]
+    for i, r in enumerate(rounds):
+        what = "; ".join(f"{c['action']} {c['asset']} {(c['trigger'] or '').replace('_', ' ')}: "
+                         f"{(c['key'] + ' ' + str(c['old']) + ' → ' + str(c['new'])) if c['key'] else ''} "
+                         f"(“{(c['reason'] or '').split(' Evidence:')[0].strip()}”)" for c in r["changes"]) or "nothing"
+        lines.append(f"- Round {i + 1}: {what}")
+    lines += ["", "| Round | Losing trade | Rule that suggested it | Result | Signal | Change to that rule | "
+                  "Did the change filter it from that rule? |", "|---|---|---|---|---|---|---|"]
+    for i, r in enumerate(rounds):
+        for t in r["trades"]:
+            if t["pnl"] >= 0:
+                continue
+            c = t.get("change")
+            values = t.get("values") or {}
+            sig = ", ".join(f"{k} {round(v, 2):g}" for k, v in values.items())
+            change = (f"{c['action']} {c['key'] or ''} {c['old'] if c['key'] else ''} → {c['new'] if c['key'] else ''}"
+                      .replace("  ", " ") if c else "none")
+            lines.append(f"| {i + 1} | {t['side'].upper()} {t['asset']} | {t['rule']} | "
+                         f"{t['status'].replace('_', ' ')} {money(t['pnl'])} | {sig or '-'} | {change} | "
+                         f"{'yes' if t.get('filtered_by_change') else 'no'} |")
+    better = a["totals"]["pnl"] - b["totals"]["pnl"]
+    if a["totals"] == b["totals"]:
+        lines += ["", "**Finding: the changes made no difference here.**"]
+    else:
+        lines += ["", f"**Finding:** after {len(rounds) - 1} review round{'s' if len(rounds) > 2 else ''} the same "
+                      f"data gives {a['totals']['suggestions']} suggestion{'s' if a['totals']['suggestions'] != 1 else ''} "
+                      f"instead of {b['totals']['suggestions']}, win rate "
+                      f"{a['totals']['win_rate'] if a['totals']['win_rate'] is not None else '-'}% instead of "
+                      f"{b['totals']['win_rate']}%, simulated P&L {money(a['totals']['pnl'])} instead of "
+                      f"{money(b['totals']['pnl'])} ({money(better)}). Each tightening is sized by Python from the "
+                      "losing trade's own signal (WP 10E); in-sample, so it filters by construction the trades it "
+                      "learned from."]
     return "\n".join(lines)
 
 
