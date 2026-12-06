@@ -113,7 +113,7 @@ Each persona has a secret lowest price and a style. A teammate can take over any
 |---|---|
 | 0 · Suggest | only draft; a person sends everything |
 | 1 · Approve each (**default**) | send each message after a person clicks Approve |
-| 2 · Auto first contact | send the first message by itself; any price offer needs approval |
+| 2 · Auto first contact | send a deal's first message by itself, including the opening offer (set in code, capped at the walk-away price); every later message needs approval |
 | 3 · Autonomous | negotiate alone within limits; a person approves the final deal |
 
 ## 6. Fund policy defaults (editable in Settings)

@@ -53,13 +53,13 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 ### Session 4: pages v1
 | WP | Build | Done when |
 |---|---|---|
-| 4A | Morning brief page and Settings (asset types, schedule, trust level) | Leads show with Pursue / Watch / Dismiss |
-| 4B | Lead detail page with the comparables graph | Fair value and comparables are shown visually |
-| 4C | Inbox and thread view styled like email and WhatsApp, with live HTMX refresh and a `mailto:` button | A new seller reply appears without reloading |
-| 4D | Approval queue and the logic for trust levels 0–3 | Level 1 holds every message until Approve is clicked |
-| 4E | **Simulator**: records suggestions at the live price and tracks target, stop and expiry; P&L | The Markets page shows open and closed simulated trades |
-| 4F | **Dashboard** v1: the key numbers row and the activity feed from the Event table | The home page shows live counts and the latest agent events |
-| 4G | **Workflow view** v1: Cytoscape.js graph of every agent and component, nodes coloured and labelled by kind, a side panel per node showing its latest events | All nodes and edges are drawn; clicking a node shows its events |
+| ✅ 4A (Yog) | Morning brief page and Settings (asset types, schedule, trust level) | Leads show with Pursue / Watch / Dismiss |
+| ✅ 4B (Yog) | Lead detail page with the comparables graph | Fair value and comparables are shown visually |
+| ✅ 4C (Yog) | Inbox and thread view styled like email and WhatsApp, with live HTMX refresh and a `mailto:` button | A new seller reply appears without reloading |
+| ✅ 4D (Yog) | Approval queue and the logic for trust levels 0–3 | Level 1 holds every message until Approve is clicked |
+| ✅ 4E (Yog) | **Simulator**: records suggestions at the live price and tracks target, stop and expiry; P&L | The Markets page shows open and closed simulated trades |
+| ✅ 4F (Yog) | **Dashboard** v1: the key numbers row and the activity feed from the Event table | The home page shows live counts and the latest agent events |
+| ✅ 4G (Yog) | **Workflow view** v1: Cytoscape.js graph of every agent and component, nodes coloured and labelled by kind, a side panel per node showing its latest events | All nodes and edges are drawn; clicking a node shows its events |
 
 ### Session 5: guardrails and policy
 | WP | Build | Done when |
