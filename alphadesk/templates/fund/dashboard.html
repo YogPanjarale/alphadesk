@@ -3,14 +3,8 @@
 {% block content %}
 {{ page_title("Dashboard", "Everything the desk is doing, at a glance") }}
 
-<div class="grid grid-cols-5 gap-3 mb-6">
-  {% for label, value in kpis.items() %}
-    <div class="bg-white rounded-xl shadow-sm p-4">
-      <p class="text-sm text-slate-500">{{ label }}</p>
-      <p class="text-3xl font-semibold mt-1">{{ value }}</p>
-    </div>
-  {% endfor %}
-</div>
+{# WP 4F: key numbers, each links to its page. Live: polls /dashboard/kpis. #}
+{% include "fund/_dashboard_kpis.html" %}
 
 <div class="grid grid-cols-3 gap-4">
   <section class="col-span-2">
@@ -23,16 +17,31 @@
       <a href="{{ url_for('fund.lead', lead_id=l.id) }}" class="block bg-white rounded-lg p-3 shadow-sm mb-2 text-sm">
         {% if l.urgent %}🔥 Urgent · {% endif %}{{ l.title }} · <span class="font-mono">{{ "{:,.0f}".format(l.asking_price) }}</span>
       </a>
-    {% else %}<p class="text-sm text-slate-500">No leads yet (WP 3A).</p>{% endfor %}
+    {% else %}<p class="text-sm text-slate-500">No leads yet. Run <b>🔎 Scan now</b> on the Morning brief.</p>{% endfor %}
   </section>
-  <section><h2 class="font-semibold mb-2">Inbox</h2>{{ todo("7F", "Latest threads, unread first") }}</section>
-  <section><h2 class="font-semibold mb-2">Waiting for approval</h2>{{ todo("7F", "Quick Approve / Reject") }}</section>
-  <section><h2 class="font-semibold mb-2">Markets</h2>{{ todo("7F", "Open simulated trades and today's P&L") }}</section>
-  <section class="col-span-3">
-    <h2 class="font-semibold mb-2">Activity</h2>
-    {% for e in events %}
-      <p class="text-sm"><span class="font-mono text-slate-400">{{ e.ts.strftime("%H:%M") }}</span> <b>{{ e.agent }}</b> {{ e.message }}</p>
-    {% else %}<p class="text-sm text-slate-500">Agent events appear here as they happen.</p>{% endfor %}
+
+  {# ---- Space for WP 7F (Dashboard v2): inbox preview, quick approvals, markets P&L ---- #}
+  <section class="col-span-3" id="dashboard-v2">
+    {{ todo("7F", "Inbox preview (unread first) · Quick Approve / Reject · Open simulated trades and today's P&L") }}
+  </section>
+
+  <section class="col-span-3" id="activity">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="font-semibold">Activity <span class="text-xs font-normal text-slate-400">· live, newest first</span></h2>
+      {# WP 4F: filter by agent. Works with HTMX (swaps the feed) and without (plain GET). #}
+      <form method="get" action="{{ url_for('fund.dashboard') }}#activity" class="text-sm">
+        <label for="feed-agent" class="text-slate-500">Show</label>
+        <select id="feed-agent" name="agent" class="ml-1 border rounded px-2 py-1 bg-white"
+                hx-get="{{ url_for('fund.dashboard_feed') }}" hx-target="#activity-feed" hx-swap="outerHTML"
+                hx-trigger="change">
+          {% for value, label in feed_filters %}
+            <option value="{{ value }}" {% if value == agent %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <noscript><button class="ml-1 border rounded px-2 py-1">Filter</button></noscript>
+      </form>
+    </div>
+    {% include "fund/_dashboard_feed.html" %}
   </section>
 </div>
 {% endblock %}

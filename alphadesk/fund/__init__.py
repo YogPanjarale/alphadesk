@@ -25,18 +25,32 @@ def nav():
 
 @bp.route("/")
 def dashboard():
-    """Home screen: KPIs, mini workflow graph, top leads, inbox preview, approvals, activity feed, markets."""
-    kpis = {
-        "New leads": Lead.query.filter_by(status="new").count(),
-        "Urgent": Lead.query.filter_by(status="new", urgent=True).count(),
-        "Active deals": Deal.query.filter(Deal.stage.in_(["contacted", "negotiating"])).count(),
-        "Waiting approval": Message.query.filter_by(status="pending_approval").count()
-        + Rule.query.filter_by(status="pending_approval").count(),
-        "Open sim trades": Suggestion.query.filter_by(sim_status="open").count(),
-    }
-    return render_template("fund/dashboard.html", kpis=kpis,
-                           leads=Lead.query.filter_by(status="new").order_by(Lead.urgent.desc()).limit(5).all(),
-                           events=Event.query.order_by(Event.ts.desc()).limit(10).all())
+    """Home screen: KPIs, mini workflow graph, top leads, inbox preview, approvals, activity feed, markets.
+    The key numbers and the activity feed (WP 4F) come from alphadesk/dashboard.py and refresh by HTMX polling."""
+    from .. import dashboard as dash
+
+    agent = request.args.get("agent") or ""
+    return render_template("fund/dashboard.html", kpis=dash.kpis(), feed=dash.feed(agent), agent=agent,
+                           feed_filters=dash.feed_filters(),
+                           leads=Lead.query.filter_by(status="new").order_by(Lead.urgent.desc(),
+                                                                             Lead.first_seen.desc()).limit(5).all())
+
+
+@bp.route("/dashboard/kpis")
+def dashboard_kpis():
+    """HTMX partial (WP 4F): the key numbers row, polled every few seconds by the dashboard."""
+    from .. import dashboard as dash
+
+    return render_template("fund/_dashboard_kpis.html", kpis=dash.kpis())
+
+
+@bp.route("/dashboard/feed")
+def dashboard_feed():
+    """HTMX partial (WP 4F): the activity feed, newest first. ?agent= filters (an agent, "plugin" or "warnings")."""
+    from .. import dashboard as dash
+
+    agent = request.args.get("agent") or ""
+    return render_template("fund/_dashboard_feed.html", feed=dash.feed(agent), agent=agent)
 
 
 @bp.route("/brief")
