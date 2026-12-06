@@ -1,0 +1,31 @@
+{# Playbook change log (WP 6C): every change the Market analyst made, from its "change" events
+   (market_analyst.change_log()). Old -> new values, the written reason, when, and whether the LLM or mock mode decided. #}
+<section id="playbook-changes" class="bg-white rounded-xl shadow-sm p-4">
+  <h2 class="font-semibold mb-1">Playbook change log</h2>
+  <p class="text-xs text-slate-500 mb-3">Each change made by the Market analyst becomes a new version; the old one is kept
+    (retired), so before and after can be compared. Evidence is simulated replay P&amp;L, not real trades.</p>
+  {% if changes %}
+    <ol class="divide-y text-sm">
+      {% for e in changes %}
+        {% set d = e.data %}
+        <li class="py-2">
+          <p class="flex flex-wrap items-baseline gap-x-2">
+            <span class="text-xs uppercase rounded px-1.5 py-0.5 bg-sky-100 text-sky-800">
+              {{- {"tighten": "⬆ Tightened", "loosen": "⬇ Loosened", "deactivate": "⏸ Switched off",
+                   "reactivate": "▶ Switched on"}.get(d.action, d.action) }}</span>
+            <span class="font-medium capitalize">{{ d.asset }}</span> · {{ (d.trigger or "")|replace("_", " ") }}
+            <span class="font-mono text-xs">#{{ d.criterion_id }} v{{ d.old_version }} → #{{ d.new_criterion_id }} v{{ d.new_version }}</span>
+            <span class="ml-auto text-xs text-slate-400">{{ e.ts.strftime("%d %b %Y %H:%M") if e.ts else "" }} UTC ·
+              {{ "🤖 LLM" if d.source == "llm" else "🧪 mock" }}</span>
+          </p>
+          <p class="mt-1 font-mono text-xs">
+            {% for k, old in (d.old or {}).items() %}{{ k }}: {{ old }} → {{ (d.new or {}).get(k) }}{{ "; " if not loop.last }}{% endfor %}</p>
+          <p class="mt-1 text-slate-700">{{ d.reason }}</p>
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="text-sm text-slate-500">No changes yet. The Market analyst changes the playbook only when closed simulated
+      trades justify it: press 🧠 Review playbook now after some trades have closed.</p>
+  {% endif %}
+</section>

@@ -416,6 +416,7 @@ def deals():
 @bp.route("/markets")
 def markets():
     from .. import simulator
+    from ..agents import market_analyst
     from ..agents.market_watcher import asset_summary
     from ..config import DEFAULT_SETTINGS
     from ..market_data import recent_news
@@ -426,6 +427,8 @@ def markets():
     suggestions.sort(key=lambda s: (s.created_at.date() if s.created_at else None, s.confidence or 0), reverse=True)
     return render_template("fund/markets.html", suggestions=suggestions,
                            playbook=Criterion.query.filter_by(active=True).order_by(Criterion.id).all(),
+                           rules=market_analyst.playbook_history(), changes=market_analyst.change_log(),
+                           reviewed=request.args.get("reviewed", type=int),
                            summaries=[s for s in (asset_summary(a) for a in watchlist) if s],
                            news=recent_news(limit=12), checked=request.args.get("checked", type=int),
                            sim=simulator.summary(), updated=request.args.get("updated", type=int))
@@ -477,6 +480,19 @@ def update_positions():
     if request.headers.get("HX-Request"):
         return render_template("fund/_markets_sim.html", sim=simulator.summary(), updated=len(closed))
     return redirect(url_for("fund.markets", updated=len(closed)) + "#simulator")
+
+
+@bp.route("/markets/review", methods=["POST"], endpoint="review_playbook")
+def review_playbook_now():
+    """The "Review playbook now" button (WP 6C): the Market analyst judges the simulator's closed trades and
+    may save new playbook versions (logged in the change log). Positions are updated first, so fresh closes count."""
+    from .. import simulator
+    from ..agents.market_analyst import review_playbook
+
+    simulator.update_positions()
+    db.session.commit()
+    changed = review_playbook()
+    return redirect(url_for("fund.markets", reviewed=len(changed)) + "#playbook")
 
 
 @bp.route("/workflow")

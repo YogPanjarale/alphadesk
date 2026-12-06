@@ -1,0 +1,56 @@
+{# Playbook (WP 3E, versions and results WP 6C). Every rule with its current version, the thresholds the Market
+   analyst may move, and the simulated results of each version. Numbers come from market_analyst.playbook_history(). #}
+{% macro usd(v) -%}
+  <span class="font-mono {{ 'text-emerald-700' if v > 0 else ('text-red-700' if v < 0 else 'text-slate-500') }}">
+    {{- "▲ " if v > 0 else ("▼ " if v < 0 else "• ") }}{{ "{:+,.2f}".format(v) }} USD</span>
+{%- endmacro %}
+<section id="playbook" class="bg-white rounded-xl shadow-sm p-4">
+  <div class="flex items-start justify-between gap-3 mb-1">
+    <h2 class="font-semibold">Playbook</h2>
+    <form method="post" action="{{ url_for('fund.review_playbook') }}">
+      <button class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50"
+              title="The Market analyst judges the simulator's closed trades and may change the playbook">🧠 Review playbook now</button>
+    </form>
+  </div>
+  <p class="text-xs text-slate-500 mb-3">What counts as an opportunity. Started hand-written (data/playbook.json); the
+    Market analyst reviews the simulator's results every day at 07:30 and saves each change as a new version.
+    Results are simulated trades, never real ones.</p>
+  {% if reviewed is not none %}
+    <p class="mb-3 text-sm bg-sky-50 text-sky-800 border border-sky-200 rounded-lg px-3 py-2">
+      🧠 Playbook reviewed: {{ reviewed }} change{{ "" if reviewed == 1 else "s" }}.
+      {% if reviewed == 0 %}The results didn't justify a change (see the workflow log for why).{% endif %}</p>
+  {% endif %}
+  <ul class="divide-y text-sm">
+    {% for r in rules %}
+      {% set cur = r.current %}
+      <li class="py-2 {{ '' if cur.c.active else 'opacity-60' }}">
+        <p><span class="font-mono text-xs bg-slate-100 rounded px-1">#{{ cur.c.id }} v{{ cur.c.version }}</span>
+          <span class="font-medium capitalize">{{ r.asset }}</span> · {{ r.trigger|replace("_", " ") }}
+          {% if not cur.c.active %}<span class="text-xs bg-slate-200 text-slate-700 rounded px-1.5 py-0.5 ml-1">⏸ Switched off</span>{% endif %}
+          {% if r.versions|length > 1 %}<span class="text-xs bg-sky-100 text-sky-800 rounded px-1.5 py-0.5 ml-1">✎ Changed {{ r.versions|length - 1 }}×</span>{% endif %}</p>
+        <p class="text-xs text-slate-500 mt-0.5">{{ cur.c.reason }}</p>
+        <p class="text-xs text-slate-600 mt-1">
+          {% for k, v in cur.filters.items() %}<span class="font-mono bg-slate-50 border rounded px-1 mr-1">{{ k }} {{ v }}</span>{% endfor %}
+        </p>
+        <p class="text-xs mt-1">Simulated results v{{ cur.c.version }}:
+          {% if cur.trades %}{{ cur.trades }} closed · {{ cur.wins }} won · {{ cur.losses }} lost · {{ usd(cur.pnl) }}
+          {% else %}<span class="text-slate-400">no closed trades yet</span>{% endif %}</p>
+        {% if r.versions|length > 1 %}
+          <details class="mt-1 text-xs text-slate-500">
+            <summary class="cursor-pointer">Earlier versions</summary>
+            <ul class="mt-1 space-y-0.5">
+              {% for v in r.versions[1:] %}
+                <li><span class="font-mono">#{{ v.c.id }} v{{ v.c.version }}</span> ·
+                  {% for k, val in v.filters.items() %}{{ k }} {{ val }}{{ ", " if not loop.last }}{% endfor %} ·
+                  {% if v.trades %}{{ v.trades }} closed, {{ v.wins }}W/{{ v.losses }}L, {{ usd(v.pnl) }}{% else %}no closed trades{% endif %}
+                  {% if not v.c.active %}· retired{% endif %}</li>
+              {% endfor %}
+            </ul>
+          </details>
+        {% endif %}
+      </li>
+    {% else %}
+      <li class="py-2 text-slate-500">No criteria yet: run <code>flask --app alphadesk init-db</code> or Check markets now.</li>
+    {% endfor %}
+  </ul>
+</section>

@@ -74,7 +74,7 @@ def test_usd_deal_is_converted_against_the_aed_policy(app):
                                     "asking_price": 250_000})
     assert not v.allowed
     assert engine_events("block")[0].data["amount_base"] == round(210_000 * AED_PER_USD, 2)
-    set_policy(max_share_pct={"property": 60, "business": 20, "marketplace": 50, "markets": 10})
+    set_policy(max_share_pct={"property": 60, "business": 20, "vehicles": 50, "marketplace": 50, "markets": 10})
     assert rules.check("pursue_deal", {"asset_type": "car", "currency": "USD", "walk_away_price": 200_000}).allowed
 
 
