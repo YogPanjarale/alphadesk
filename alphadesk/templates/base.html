@@ -4,9 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}AlphaDesk{% endblock %}</title>
-  {# Tailwind Play CDN: fine for development and the demo; swap for a built CSS file if time allows #}
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  {# WP 8C: served from alphadesk/static/vendor/ so every page works offline (R1). Sources and licences in
+     static/vendor/README.md. Tailwind is the Play CDN script (3.4.17) saved as a file: it builds the CSS in
+     the browser, no build step. #}
+  <script src="{{ url_for('static', filename='vendor/tailwindcss-3.4.17.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/htmx-2.0.4.min.js') }}"></script>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
   {% block body %}{% endblock %}
