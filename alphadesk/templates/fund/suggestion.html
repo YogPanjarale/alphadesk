@@ -1,0 +1,11 @@
+{% extends "fund/layout.html" %}
+{% from "_macros.html" import page_title %}
+{% block content %}
+{% set s = t.suggestion %}
+<p class="text-sm mb-2"><a class="text-slate-500 underline" href="{{ url_for('fund.markets') }}">← Markets</a></p>
+{{ page_title(("▲ Buy " if s.side == "buy" else "▼ Sell ") ~ s.asset|title,
+              "Followed through the markets flow: news → Market watcher → simulator → Market analyst. Simulated only, never a real trade.") }}
+{% include "fund/_suggestion_trail.html" %}
+<p class="mt-4 text-xs text-slate-400">The same trail as JSON, with workflow node ids:
+  <a class="underline" href="{{ url_for('fund.suggestion_trail_json', suggestion_id=s.id) }}">{{ url_for('fund.suggestion_trail_json', suggestion_id=s.id) }}</a></p>
+{% endblock %}

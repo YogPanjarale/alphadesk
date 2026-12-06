@@ -468,20 +468,22 @@ def markets():
                            reviewed=request.args.get("reviewed", type=int),
                            summaries=[s for s in (asset_summary(a) for a in watchlist) if s],
                            news=recent_news(limit=12), checked=request.args.get("checked", type=int),
-                           sim=simulator.summary(), updated=request.args.get("updated", type=int))
+                           sim=simulator.summary(), updated=request.args.get("updated", type=int),
+                           chain=request.args.get("chain"))
 
 
 @bp.route("/markets/check", methods=["POST"])
 def check_markets():
     """The "Check markets now" button (WP 3E): apply the playbook to the stored prices and news.
     Fetches data first only when nothing is stored yet (live news is slow: TEAM_NOTES R9)."""
-    from .. import simulator
+    from .. import workflow
     from ..market_data import PricePoint
     from ..pipeline import market_watch
 
-    simulator.update_open_positions()  # fresh marks first: the daily loss stop counts them (WP 4E)
-    new = market_watch(ingest=PricePoint.query.first() is None)
-    return redirect(url_for("fund.markets", checked=len(new)))
+    before = db.session.query(db.func.max(Event.id)).scalar() or 0
+    new = market_watch(ingest=PricePoint.query.first() is None)  # WP 7C: the workflow's "markets" path
+    path = workflow.last_path(after_event_id=before)
+    return redirect(url_for("fund.markets", checked=len(new), chain=workflow.describe(path) if path else None))
 
 
 @bp.route("/suggestions/<int:suggestion_id>/pick", methods=["POST"])
@@ -511,12 +513,39 @@ def market_positions():
 def update_positions():
     """The "Update positions now" button (WP 4E): check open trades against target, stop and expiry."""
     from .. import simulator
+    from ..pipeline import track_markets
 
-    closed = simulator.update_positions()
-    db.session.commit()
+    closed = track_markets()["closed"]  # WP 7C: a close is reviewed by the Market analyst right away
     if request.headers.get("HX-Request"):
         return render_template("fund/_markets_sim.html", sim=simulator.summary(), updated=len(closed))
     return redirect(url_for("fund.markets", updated=len(closed)) + "#simulator")
+
+
+@bp.route("/markets/suggestions/<int:suggestion_id>")
+def follow_suggestion(suggestion_id):
+    """WP 7C: one suggestion followed through the markets flow, from the headline to the analyst's review."""
+    from ..markets_view import trail
+
+    s = db.session.get(Suggestion, suggestion_id) or abort(404)
+    return render_template("fund/suggestion.html", t=trail(s))
+
+
+@bp.route("/markets/suggestions/<int:suggestion_id>/trail")
+def suggestion_trail(suggestion_id):
+    """HTMX partial polled by the Follow page every 3 s until the trail is done."""
+    from ..markets_view import trail
+
+    s = db.session.get(Suggestion, suggestion_id) or abort(404)
+    return render_template("fund/_suggestion_trail.html", t=trail(s))
+
+
+@bp.route("/markets/suggestions/<int:suggestion_id>.json")
+def suggestion_trail_json(suggestion_id):
+    """The same trail as JSON, with workflow node ids (for 7D's "follow one" replay)."""
+    from ..markets_view import as_json, trail
+
+    s = db.session.get(Suggestion, suggestion_id) or abort(404)
+    return as_json(trail(s))
 
 
 @bp.route("/markets/review", methods=["POST"], endpoint="review_playbook")

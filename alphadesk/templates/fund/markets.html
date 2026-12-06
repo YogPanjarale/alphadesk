@@ -11,7 +11,8 @@
 {% if checked is not none %}
   <p class="mb-4 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">
     🔎 Market check done: {{ checked }} new suggestion{{ "" if checked == 1 else "s" }}.
-    {% if checked == 0 %}Nothing in the playbook fired (or it was already suggested).{% endif %}</p>
+    {% if checked == 0 %}Nothing in the playbook fired (or it was already suggested).{% endif %}
+    {% if chain %}<span class="text-emerald-700">Chain: {{ chain }}.</span>{% endif %}</p>
 {% endif %}
 <p class="mb-4 text-sm text-slate-500">{{ suggestions|length }} suggestions · {{ playbook|length }} active playbook criteria</p>
 
@@ -70,7 +71,8 @@
             <button name="pick" value="skip" class="border border-slate-300 text-slate-600 rounded px-3 py-1 hover:bg-slate-50">✗ Skip</button>
           </form>
         {% endif %}
-        <span class="ml-auto text-xs text-slate-400">Simulated only, never a real trade</span>
+        <a href="{{ url_for('fund.follow_suggestion', suggestion_id=s.id) }}"
+           class="ml-auto text-xs text-emerald-800 underline" title="Follow it from the headline to the result">Follow → result</a>
       </div>
     </article>
   {% endfor %}

@@ -61,11 +61,12 @@ def market_job(app) -> int:
 
 
 def sim_job(app) -> None:
-    """The simulator (WP 4E): close open positions that hit target, stop or expiry; refresh the rest."""
-    from .simulator import update_open_positions
+    """The simulator (WP 4E): close open positions that hit target, stop or expiry; refresh the rest.
+    WP 7C: through the workflow's "track" path, so a close is reviewed by the Market analyst right away."""
+    from .pipeline import track_markets
 
     with app.app_context():
-        update_open_positions()
+        track_markets()
 
 
 def risk_job(app) -> int:

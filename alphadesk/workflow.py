@@ -2,7 +2,7 @@
 
     Scout -> Appraiser -> Portfolio manager -> Rule engine -> Closer -> You (trust level) ... Reader <-> Closer
 
-One compiled graph, three ways in (the `mode` in the state picks the first node):
+One compiled graph, five ways in (the `mode` in the state picks the first node):
 
     "scan"       scout -> appraiser -> portfolio_manager                 (Scan now, `flask scan`, 07:00 job)
                  The Portfolio manager's picks are pursued (trust level >= 2) by running "pursue" for each.
@@ -11,6 +11,12 @@ One compiled graph, three ways in (the `mode` in the state picks the first node)
     "negotiate"  reader -> [risk_agent if anything was read] -> closer -> human   ("Read new replies")
                  After the opening goes out, the seller's replies come back through this loop
                  (Closer <-> Reader). The scheduler's negotiation job runs the same steps for every open deal.
+    "markets"    market_data -> market_watcher -> simulator -> [market_analyst if a trade closed]   (WP 7C)
+                 (Check markets now, `flask watch-markets`, the daily market job): fresh prices and marks ->
+                 new suggestions, each opened in the simulator -> open positions checked -> the analyst
+                 reviews the playbook as soon as a simulated trade has a result.
+    "track"      simulator -> [market_analyst if a trade closed]   (the simulator job every 10 s, WP 7C)
+                 A track run that closed nothing is a heartbeat and is not logged.
 
 The nodes do no work of their own: each one calls the agent or component it is named after, through
 `pipeline.py` (node_scout, node_appraiser, ...), so the behaviour is exactly the one the earlier packages
@@ -18,7 +24,8 @@ built and tested. What LangGraph adds is the definition: one place that says whi
 7D can draw (`definition()`), and a record of the path each run took (logged as agent "workflow").
 
 Node ids are the ids of `workflow_graph.NODES` (WP 4G), so the Workflow page can light them up:
-scout, appraiser, portfolio_manager, rule_engine, closer, human, reader, risk_agent. Two honest notes:
+scout, appraiser, portfolio_manager, rule_engine, closer, human, reader, risk_agent, and for the markets
+(7C) market_data, market_watcher, simulator, market_analyst. Two honest notes:
   - rules.check("pursue_deal") is called inside portfolio_manager.plan (WP 5D); the rule_engine node then acts
     on that verdict (save the deal, or stop when the rule engine blocked it).
   - In "negotiate" the Closer's step already passes the rule engine and the trust level inside
@@ -38,8 +45,9 @@ from typing import Annotated, Any, TypedDict
 from .models import db, log
 
 AGENT = "workflow"
-MODES = ("scan", "pursue", "negotiate")
-NODES = ("scout", "appraiser", "portfolio_manager", "rule_engine", "closer", "human", "reader", "risk_agent")
+MODES = ("scan", "pursue", "negotiate", "markets", "track")
+NODES = ("scout", "appraiser", "portfolio_manager", "rule_engine", "closer", "human", "reader", "risk_agent",
+         "market_data", "market_watcher", "simulator", "market_analyst")
 
 _lock = threading.Lock()
 _graph = None
@@ -58,6 +66,10 @@ class State(TypedDict, total=False):
     note: str  # one line for the person who clicked
     read: int  # negotiate: seller messages the Reader read
     rules: list  # negotiate: rules the Risk agent wrote
+    ingest: bool  # markets: fetch prices and news first
+    suggestions: list  # markets: new Suggestion objects
+    closed: list  # markets / track: simulated positions closed in this run
+    changes: list  # markets / track: new playbook versions the Market analyst saved
     path: Annotated[list[str], operator.add]  # the nodes this run went through, in order
 
 
@@ -71,6 +83,10 @@ def _start(state: State) -> str:
         return "reader"
     if mode == "pursue":
         return "closer" if state.get("deal") is not None else "appraiser"
+    if mode == "markets":
+        return "market_data"
+    if mode == "track":
+        return "simulator"
     raise ValueError(f"unknown workflow mode {mode!r}; use one of {MODES}")
 
 
@@ -89,6 +105,10 @@ def _after_rule_engine(state: State) -> str:
 
 def _after_reader(state: State) -> str:
     return "risk_agent" if state.get("read") else "closer"
+
+
+def _after_simulator(state: State) -> str:
+    return "market_analyst" if state.get("closed") else "end"
 
 
 # ---------- the graph ----------
@@ -113,7 +133,8 @@ def build():
     for name in NODES:
         g.add_node(name, _node(name))
     g.add_conditional_edges(START, _start, {"scout": "scout", "appraiser": "appraiser", "closer": "closer",
-                                            "reader": "reader"})
+                                            "reader": "reader", "market_data": "market_data",
+                                            "simulator": "simulator"})
     g.add_edge("scout", "appraiser")
     g.add_edge("appraiser", "portfolio_manager")
     g.add_conditional_edges("portfolio_manager", _after_portfolio_manager, {"rule_engine": "rule_engine", "end": END})
@@ -122,6 +143,10 @@ def build():
     g.add_edge("human", END)
     g.add_conditional_edges("reader", _after_reader, {"risk_agent": "risk_agent", "closer": "closer"})
     g.add_edge("risk_agent", "closer")
+    g.add_edge("market_data", "market_watcher")  # WP 7C: the markets flow
+    g.add_edge("market_watcher", "simulator")
+    g.add_conditional_edges("simulator", _after_simulator, {"market_analyst": "market_analyst", "end": END})
+    g.add_edge("market_analyst", END)
     return g.compile()
 
 
@@ -149,10 +174,16 @@ def run(mode: str, **state) -> dict:
         raise ValueError(f"unknown workflow mode {mode!r}; use one of {MODES}")
     final = graph().invoke({"mode": mode, "path": [], **state})
     path = final.get("path") or []
+    if mode == "track" and not final.get("closed"):
+        db.session.commit()
+        return final  # a heartbeat: nothing closed, nothing to log
     deal, lead = final.get("deal"), final.get("lead")
     log(AGENT, f"{mode.capitalize()}: " + " → ".join(path) + (f" ({final['note']})" if final.get("note") else ""),
         deal_id=getattr(deal, "id", None), mode=mode, path=path, lead_id=getattr(lead, "id", None),
-        message_id=getattr(final.get("message"), "id", None))
+        message_id=getattr(final.get("message"), "id", None),
+        **({"suggestion_ids": [s.id for s in final.get("suggestions") or []],
+            "closed_ids": [s.id for s in final.get("closed") or []],
+            "criterion_ids": [c.id for c in final.get("changes") or []]} if mode in ("markets", "track") else {}))
     db.session.commit()
     return final
 

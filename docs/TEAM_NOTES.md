@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A, 7B · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7C · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -50,12 +50,12 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A, 7B · Rushil;
 | R25 | ✅ **Settled in session 5 (Yog, 6 Dec):** 5B's rule engine exists, so levels 2–3 auto-send when the rules allow. Was: **Trust levels 2 and 3 behave like level 1 until 5B.** Auto-send needs `rules.check("send_message", …)` to allow it; the stub raises, so `trust.py` holds the message (safe default). | No auto-sending in a demo before 5B lands. | 5B: keep the `Verdict` shape; the payload keys are in `trust._payload`. |
 | R26 | **The trust amount check only sees amounts with a currency** (`$900`, `AED 900`). A bare `900` isn't checked against the walk-away price. | An edited message (4D's Edit) or a later Closer message could slip a bare number through. | Same root as R15: the Closer always writes a currency. 6A/9A may tighten `trust.py`. |
 | R27 | ✅ **Settled in session 6 (Yog, 6 Dec):** 6A: pursuing again after a Reject re-drafts. Was: **After a Reject, pursuing the lead again shows the rejected message** (3C's `start_deal` returns the existing deal and its draft) instead of writing a new one. | The human can't easily re-draft from the lead page. | 6A (or a small 4D follow-up): when the latest outgoing message is `rejected`, draft a new one. |
-| R28 | **Simulator P&L in a demo is synthetic.** Snapshot prices don't move, so while the demo clock runs the simulator replays the asset's own past daily moves (one per simulated day); a newer real price replaces it. | Numbers on the Markets page aren't real market results. | Say so in the talk (7C/7F/11). In mock mode crude oil BUY stops out at sim day 2 and natural gas SELL expires at day 5. |
+| R28 | **Simulator P&L in a demo is synthetic.** (7C: the Follow page and every result say "simulated".) Snapshot prices don't move, so while the demo clock runs the simulator replays the asset's own past daily moves (one per simulated day); a newer real price replaces it. | Numbers on the Markets page aren't real market results. | Say so in the talk (7C/7F/11). In mock mode crude oil BUY stops out at sim day 2 and natural gas SELL expires at day 5. |
 | R29 | **New event agent names are invisible on the Workflow graph.** `workflow_graph.py` maps each node to the agent names it logs under (`plugin:*` by prefix; guesses for unbuilt parts: `guard`, `rule_engine`/`rules`, `risk_agent`, `simulator`, `market_analyst`, `scheduler`, `approvals`, `seller`/`takeover`). The dashboard's icons come from `AGENTS` in `dashboard.py`. | A package that logs under a new name gets no node and no icon. | The Workflow page shows a ⚠ "names no node claims" notice. Fix: one line in `workflow_graph.py` (and `dashboard.py` for the icon). |
 | R30 | ✅ **Settled in session 5 (Yog, 6 Dec):** 5D's `brief()` sorts scam/injection-flagged leads to the bottom of their group. Was: **Scam listings still top the brief.** 4A shows guard flags on the cards but doesn't move flagged leads down. The dashboard's "Best discount" already skips flagged and low-confidence leads. | Same as R11/R13 until 5A/5D. | 5A/5D: demote or hide flagged leads in the brief's sort (`brief()` in `fund/__init__.py`). |
 | R31 | **`pii` counts as a threat.** A seller who shares a phone number gets the `pii` flag (5A), which adds to the dashboard's "Threats caught" and stops trust auto-send (4D). | Normal sellers may look suspicious. | 6A/7F: ignore `pii` in `trust.py`'s auto-send check and in `dashboard.py`'s threat count if it gets in the way. |
 | R32 | **Flagged listings are logged again on every scan** (guard events). | The feed repeats the same warnings. | 7F: de-duplicate by lead in `dashboard.py`, or log only new leads. |
-| R33 | **The simulator's USD 100k pool (about AED 367k) is 18% of the fund budget**, above the 10% markets share. Sim trades only face the per-deal max and the rules; a `needs_approval` verdict still opens a sim trade (there's no approval step for them). | Harmless (it's all simulated), but inconsistent with §6. | Decide with D7 if it matters; 7C can add an approval step. |
+| R33 | **The simulator's USD 100k pool (about AED 367k) is 18% of the fund budget**, above the 10% markets share. Sim trades only face the per-deal max and the rules; a `needs_approval` verdict still opens a sim trade (there's no approval step for them). | Harmless (it's all simulated), but inconsistent with §6. | Decide with D7 if it matters. **7C left it as is:** an approval step would stop the markets flow mid-demo waiting for a click, and Take/Skip already records the person's view. Add one in 8D if the team wants it. |
 | R34 | ✅ **Settled in session 6 (Yog, 6 Dec):** 6A: a message a rule blocks is never drafted and the deal goes to `blocked`; blocked deals just stop. Was: **A deal blocked by "never pay before viewing" can't send anything**, including a polite walk-away. | 6A's walk-away message is blocked too. | 6A: send walk-away messages with a kind the rule doesn't block, or accept that blocked deals just stop. |
 | R35 | **The Risk agent can write a rule again after a person approves its retirement.** | A retired rule may come back on the next review. | 6C/9A: remember retired conditions in `risk_agent.py`. |
 | R36 | ✅ **Settled in session 6 (Yog, 6 Dec):** 6A: held messages log their reason under `trust`, and the Approvals queue shows it. Was: **Messages held because the Portfolio manager said `needs_approval` show no reason in the Approvals queue.** | The human doesn't see why. | 6A/7F: show `portfolio_manager.needs_approval(deal)` reasons in `_approvals_queue.html`. |
@@ -74,6 +74,9 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A, 7B · Rushil;
 | R49 | **A reset while the server runs works (the button does it), but a scheduler job that is mid-run can log one stale line or fail once** on a row that was just deleted. Not seen in tests or in the browser check. | One odd log line. | Use the button, or stop the server before `flask seed-demo`. |
 | R50 | **The demo always starts from the snapshot** (prices and headlines), even with live keys, so every rehearsal is the same. "Fetch markets" with live keys afterwards adds live data on top. | The demo shows snapshot dates. | Intended (SPEC §10 backup demo). Don't click Fetch markets during the demo. |
 | R51 | **Only the planted listing gets the seller, matched by exact title.** If someone edits a snapshot title, that seller's lead stops being linked (no error). | A persona's deal can't be started. | `tests/test_7b_seed_demo.py::test_scan_now_links_the_six_planted_listings` fails, so you'll notice. Edit `data/demo.json` together with the snapshot. |
+| R52 | **The Market analyst now reviews the playbook every time a simulated trade closes** (7C), not only at 07:30. Safe because it changes a rule only with enough evidence (6C), and a changed rule starts a new version with zero trades, so the same loss can't tighten it twice. | More `market_analyst` log lines (one review per close). | Fine for the demo: the crude oil rule is tightened about 60 s after "Check markets now". |
+| R53 | **The simulator job (every 10 s) is now a LangGraph "track" run**, but only while a position is open, and a run that closed nothing is not logged (a heartbeat). | 7D sees a `workflow` run only when something closes. | 7D: light the Simulator node from the `simulator` agent's events (4G already does). |
+| R54 | **Times on the Follow page are UTC** (like the rest of the app's logs), so they read about 4 h behind Dubai. | Confusing on stage if someone reads the clock. | 11A (polish): show local time everywhere, or say "UTC". |
 
 ## 3. Not verified yet (someone should check by hand)
 
@@ -87,7 +90,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A, 7B · Rushil;
 | Finnhub's terms (non-commercial free tier?) | R6 | Only matters if we add stocks. |
 | eBay live search | 2A | Tested against a fake only. Nobody has eBay keys yet. |
 
-## 4. How to use what's built (2A–7B)
+## 4. How to use what's built (2A–7C)
 
 **Setup after pulling:** run `flask --app alphadesk init-db` once more. It adds the 2E tables and deletes nothing. New `.env` settings, all optional (empty = snapshot): `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_ENV`, `EBAY_MARKETPLACE_ID`, `ALPHAVANTAGE_API_KEY`. Copy them from `.env.example`.
 
@@ -245,8 +248,16 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A, 7B · Rushil;
 - `demo.link_sellers(leads)` runs inside the scan's `scout` node (`pipeline.node_scout`); outside a seeded demo (no `seller_links` setting) it does nothing.
 - **Why the Scammer sells an iPhone, not the JLT cafe:** a business at that price is over the policy's business share, so the Portfolio manager would never pursue it and the scam scene couldn't happen.
 
+**Markets flow (7C), for 7D, 7F, 8A, 10D:**
+- **One path through the LangGraph workflow:** `workflow.run("markets", ingest=...)` = `market_data → market_watcher → simulator → [market_analyst if a trade closed]`. `pipeline.market_watch()` runs it, so the **🔎 Check markets now** button, `flask watch-markets` and the daily market job all go through it. `market_data` fetches (when asked) and then re-marks open positions (the daily loss stop counts them), `market_watcher` makes the suggestions and opens each in the simulator, `simulator` checks target / stop / expiry.
+- **`workflow.run("track")` = `simulator → [market_analyst]`**: `pipeline.track_markets()`, run by the scheduler's simulator job every 10 s and by **⟳ Update positions now**. It runs only while a position is open; a run that closed nothing isn't logged. So **a result is reviewed by the Market analyst within about 10 s** of the close.
+- **Follow one suggestion:** every card on Markets has **Follow → result** → `/markets/suggestions/<id>`: news and prices (with guard flags) → the playbook rule that fired → rule engine → opened in the simulator → your Take/Skip → result → the analyst's review (the change it made, or "no change"). It refreshes every 3 s until it's finished. Logic in `markets_view.trail(s)`; **for 7D**: `/markets/suggestions/<id>.json` gives the same steps with workflow node ids (`path`).
+- **What the demo shows (mock, 7B start, 30 s demo clock):** Check markets now → BUY crude oil + SELL natural gas. About 60 s later crude oil is 🛑 stopped out (−273.15 USD simulated) and the analyst tightens the crude oil news rule (`confirm_x_vol` 1.0 → 1.25, v2). At about 150 s natural gas ⌛ expires in profit (+635.81 USD); the analyst reviews it and changes nothing (one win isn't enough evidence to loosen).
+- **Rehearse without the browser:** `flask --app alphadesk watch-markets --no-fetch --follow` prints the suggestions, then every close and playbook change until every position has a result (about 2.5 min).
+- Workflow runs are logged with `suggestion_ids`, `closed_ids` and `criterion_ids` (the new playbook versions).
+
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 461 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 474 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

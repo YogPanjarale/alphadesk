@@ -356,17 +356,27 @@ def negotiate_tick() -> dict:
 
 def market_watch(ingest: bool = True) -> list[Suggestion]:
     """Fetch the latest prices and news (unless ingest=False), then apply the playbook. Returns new suggestions.
-    Live news is slow (GDELT allows one request per 5 s), so pages call it with ingest=False."""
-    from . import market_data
-    from .agents.market_watcher import scan_markets
+    Live news is slow (GDELT allows one request per 5 s), so pages call it with ingest=False.
+    WP 7C: runs the workflow's "markets" path: market_data -> market_watcher -> simulator -> [market_analyst]."""
+    from . import workflow
 
-    if ingest:
-        market_data.ingest_all()
-        db.session.commit()
-    return scan_markets()
+    return workflow.run("markets", ingest=ingest).get("suggestions") or []
+
+
+def track_markets() -> dict:
+    """WP 7C, the simulator job (every 10 s) and "Update positions now": check open simulated positions; when one
+    closes, the Market analyst reviews the playbook right away. Runs the workflow's "track" path, only while a
+    position is open. Returns {"closed": [...], "changes": [...]}."""
+    from . import workflow
+
+    if Suggestion.query.filter_by(sim_status="open").first() is None:
+        return {"closed": [], "changes": []}
+    final = workflow.run("track")
+    return {"closed": final.get("closed") or [], "changes": final.get("changes") or []}
 
 
 # ---------- the workflow graph's nodes (WP 7A, called by workflow.py) ----------
+# The markets nodes (WP 7C) are at the end.
 # Each takes the graph's state and returns the keys it changes. Same steps, same order and same commits as
 # before 7A; the graph only decides which node runs next.
 
@@ -470,3 +480,43 @@ def node_reader(state: dict) -> dict:
 
 def node_risk_agent(state: dict) -> dict:
     return {"rules": _risk_review()}
+
+
+# ---------- the markets nodes (WP 7C) ----------
+
+def node_market_data(state: dict) -> dict:
+    """Fresh prices and news (when asked), then fresh marks on the open positions: the daily loss stop counts
+    them before the watcher may suggest anything (WP 4E). Positions closed here count for the analyst too."""
+    from . import market_data, simulator
+
+    if state.get("ingest"):
+        market_data.ingest_all()
+        db.session.commit()
+    closed = simulator.update_positions()
+    db.session.commit()
+    return {"closed": closed}
+
+
+def node_market_watcher(state: dict) -> dict:
+    """The playbook applied to prices and guarded headlines; every new suggestion is opened in the simulator."""
+    from .agents.market_watcher import scan_markets
+
+    return {"suggestions": scan_markets()}
+
+
+def node_simulator(state: dict) -> dict:
+    """Open positions checked against target, stop and expiry (the demo clock runs inside the simulator)."""
+    from . import simulator
+
+    closed = list(state.get("closed") or []) + simulator.update_positions()
+    db.session.commit()
+    return {"closed": closed}
+
+
+def node_market_analyst(state: dict) -> dict:
+    """A simulated trade has a result: the Market analyst reviews the playbook now, not only at 07:30. It changes a
+    rule only when the evidence allows it (WP 6C), so a review per close is safe."""
+    from .agents.market_analyst import review_playbook
+
+    return {"changes": review_playbook()}
+

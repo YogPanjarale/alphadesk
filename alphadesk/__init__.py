@@ -40,15 +40,35 @@ def create_app(config: dict | None = None) -> Flask:
         print(f"{len(new)} new leads, {sum(lead.urgent for lead in new)} urgent.")
 
     @app.cli.command("watch-markets")
-    def watch_markets():
-        """Fetch prices and news, then let the Market watcher apply the playbook (WP 3E)."""
-        from .pipeline import market_watch
+    @click.option("--follow", is_flag=True, help="Then keep tracking the simulator until every position has a "
+                                                 "result and the Market analyst reviewed it (WP 7C).")
+    @click.option("--no-fetch", is_flag=True, help="Use the stored prices and news (no fetching).")
+    def watch_markets(follow, no_fetch):
+        """Fetch prices and news, then let the Market watcher apply the playbook (WP 3E). Runs the workflow's
+        markets path: market data -> watcher -> simulator -> analyst (WP 7C)."""
+        import time
 
-        new = market_watch()
+        from .models import Suggestion
+        from .pipeline import market_watch, track_markets
+        from .simulator import seconds_per_day
+
+        new = market_watch(ingest=not no_fetch)
         for s in new:
             print(f"  {s.side.upper():4} {s.asset}: entry {s.entry:,}, target {s.target:,}, stop {s.stop:,} "
-                  f"({s.confidence:.0%})")
+                  f"({s.confidence:.0%}) -> /markets/suggestions/{s.id}")
         print(f"{len(new)} new suggestion(s).")
+        if not follow:
+            return
+        tick = max(min(seconds_per_day() / 3, 60), 1)
+        print(f"Following the simulator every {tick:g} s (Ctrl+C to stop)...")
+        while Suggestion.query.filter_by(sim_status="open").first() is not None:
+            time.sleep(tick)
+            result = track_markets()
+            for s in result["closed"]:
+                print(f"  closed: {s.side.upper()} {s.asset} -> {s.sim_status}, P&L {s.pnl or 0:+,.2f} USD (simulated)")
+            for c in result["changes"]:
+                print(f"  playbook: {c.asset} {c.trigger} is now v{c.version}. {c.reason}")
+        print("Every position has a result.")
 
     @app.cli.command("persona-replies")
     def persona_replies():

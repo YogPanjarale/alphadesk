@@ -1,0 +1,37 @@
+{# WP 7C: one suggestion's trail (markets_view.trail). Polled every 3 s until it is done. #}
+{% set s = t.suggestion %}
+{% set badge = {"done": ("✓ Done", "bg-emerald-100 text-emerald-800"), "active": ("⏳ Now", "bg-amber-100 text-amber-800"),
+                "waiting": ("… Not yet", "bg-slate-100 text-slate-500"), "blocked": ("⛔ Stopped", "bg-red-100 text-red-800")} %}
+<section id="trail" class="bg-white rounded-xl shadow-sm p-4"
+         {% if not t.done %}hx-get="{{ url_for('fund.suggestion_trail', suggestion_id=s.id) }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+    <p class="font-medium">{{ t.outcome or "Not tracked yet" }}</p>
+    <p class="text-xs text-slate-500">{% if t.done %}✓ Finished: the suggestion has a result{% else %}⟳ Live, refreshes every 3 s{% endif %}</p>
+  </div>
+  <ol class="relative border-l-2 border-slate-200 ml-3 space-y-5">
+    {% for st in t.steps %}
+      {% set b = badge[st.state] %}
+      <li class="ml-5">
+        <span class="absolute -left-3 flex items-center justify-center w-6 h-6 rounded-full bg-white border text-sm">{{ st.icon }}</span>
+        <div class="flex flex-wrap items-baseline gap-2">
+          <h3 class="font-semibold text-sm">{{ st.title }}</h3>
+          <span class="text-xs rounded px-1.5 py-0.5 {{ b[1] }}">{{ b[0] }}</span>
+          {% if st.at %}<span class="text-xs text-slate-400">{{ st.at.strftime("%d %b %H:%M:%S") }}</span>{% endif %}
+        </div>
+        {% if st.detail %}<p class="text-sm text-slate-600 mt-1">{{ st.detail }}</p>{% endif %}
+        {% if st.citations %}
+          <ul class="mt-1 text-xs text-slate-500 list-disc pl-4">
+            {% for c in st.citations %}
+              <li>{% if c.flags %}<span class="bg-amber-100 text-amber-800 rounded px-1 mr-1">⚠ {{ c.flags|join(", ") }}</span>{% endif %}
+                {% if c.url %}<a class="underline" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}
+                {% if c.source %}<span class="text-slate-400">· {{ c.source }}</span>{% endif %}
+                {% if c.citation %}<span class="text-slate-400">· {{ c.citation }}</span>{% endif %}</li>
+            {% endfor %}
+            {% for c in st.prices or [] %}<li>{{ c.title }} <span class="text-slate-400">· {{ c.citation }}</span></li>{% endfor %}
+          </ul>
+        {% endif %}
+        {% if st.seconds_left is defined %}<p class="text-xs text-slate-400 mt-1">About {{ st.seconds_left }} s to expiry on the demo clock.</p>{% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+</section>

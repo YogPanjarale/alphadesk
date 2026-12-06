@@ -197,5 +197,5 @@ def test_langgraph_json_route(app, verdicts):
     pipeline.start_deal(lead)
     data = app.test_client().get("/workflow/langgraph.json").get_json()
     assert "closer" in data["nodes"] and ["closer", "human", False] in data["edges"]
-    assert data["modes"] == ["scan", "pursue", "negotiate"]
+    assert data["modes"] == ["scan", "pursue", "negotiate", "markets", "track"]  # 7C added the markets paths
     assert data["runs"][0]["path"] == PURSUE and data["runs"][0]["lead_id"] == lead.id
