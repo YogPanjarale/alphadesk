@@ -53,6 +53,8 @@
   </section>
 {% endif %}
 
+{% include "fund/_deal.html" %}
+
 {% if lead.sources %}
   <p class="text-sm text-slate-500 mb-6">Sources:
     {% for s in lead.sources %}{% if s.url %}<a class="underline" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}{{ ", " if not loop.last }}{% endfor %}

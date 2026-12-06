@@ -1,0 +1,74 @@
+{# The deal box on the lead page (WP 3C): pursue, the Closer's opening draft, and the Reader's view of replies.
+   4A (Pursue button), 4C (thread view) and 4D (approval queue) can move these pieces to their own pages. #}
+<section class="bg-white rounded-xl shadow-sm p-4 mb-6">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+    <h2 class="font-semibold">Deal</h2>
+    {% if deal %}
+      <p class="text-sm text-slate-500">Stage: <span class="font-medium text-slate-700">{{ deal.stage }}</span>
+        · opening offer <span class="font-mono">{{ "{:,.0f}".format(deal.opening_offer or 0) }}</span>
+        · walk away above <span class="font-mono">{{ "{:,.0f}".format(deal.walk_away_price or 0) }}</span> {{ lead.currency }}</p>
+    {% endif %}
+  </div>
+
+  {% if note %}<p class="mb-3 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">{{ note }}</p>{% endif %}
+
+  {% if not deal %}
+    <form method="post" action="{{ url_for('fund.pursue', lead_id=lead.id) }}" class="flex flex-wrap items-end gap-3 text-sm">
+      {% if contact %}
+        <p class="text-slate-600">Seller: <span class="font-medium">{{ contact.name }}</span>
+          ({{ "💬 WhatsApp" if contact.channel == "whatsapp" else "✉ Email" }})</p>
+      {% elif contacts %}
+        <label class="flex flex-col gap-1">Seller to contact <span class="text-xs text-slate-400">(a dummy seller in the Seller Sim)</span>
+          <select name="contact_id" required class="border rounded px-2 py-1.5">
+            {% for c in contacts %}<option value="{{ c.id }}">{{ c.name }} · {{ "WhatsApp" if c.channel == "whatsapp" else "Email" }}</option>{% endfor %}
+          </select>
+        </label>
+      {% endif %}
+      {% if contact or contacts %}
+        <button class="bg-emerald-700 text-white rounded px-4 py-1.5 hover:bg-emerald-800">✉ Pursue: draft the opening message</button>
+        <p class="w-full text-xs text-slate-400">The Closer drafts a first offer. Nothing is sent until a person approves it.</p>
+      {% else %}
+        <p class="text-slate-500">No seller to contact. Add a dummy seller in the <a class="underline" href="{{ url_for('seller.contacts') }}">Seller Sim</a> first.</p>
+      {% endif %}
+    </form>
+  {% else %}
+    <ol class="space-y-3">
+    {% for m in messages %}
+      <li class="rounded-lg border p-3 {{ 'bg-emerald-50/50' if m.direction == 'out' else 'bg-slate-50' }}">
+        <p class="text-xs text-slate-500 mb-1">
+          {{ "→ To the seller" if m.direction == "out" else "← From the seller" }}
+          · {{ {"draft": "✎ draft", "pending_approval": "⏳ waiting for approval", "sent": "✓ sent", "rejected": "✗ rejected"}[m.status] }}
+          {% if m.subject %}· <span class="font-medium">{{ m.subject }}</span>{% endif %}
+        </p>
+        {% if m.direction == "out" %}
+          <p class="text-sm whitespace-pre-line">{{ m.body }}</p>
+          {% if m.status in ("draft", "pending_approval") %}
+            <form method="post" action="{{ url_for('fund.approve_and_send', message_id=m.id) }}" class="mt-2">
+              <button class="bg-emerald-700 text-white rounded px-3 py-1 text-sm hover:bg-emerald-800">✓ Approve and send</button>
+            </form>
+          {% endif %}
+        {% else %}
+          {% set r = readings.get(m.id) %}
+          {% if r %}
+            <p class="text-sm">🔍 Reader:
+              {% if r.accepts %}<span class="font-medium text-emerald-700">✓ accepts</span>{% else %}does not accept{% endif %}
+              {% if r.counter_price is not none %}· names <span class="font-mono">{{ "{:,.0f}".format(r.counter_price) }} {{ lead.currency }}</span>{% endif %}
+              {% if r.questions %}· asks: “{{ r.questions|join("” “") }}”{% endif %}
+              {% for f in r.flags %}<span class="ml-1 text-xs bg-amber-100 text-amber-800 rounded px-1.5 py-0.5">⚠ {{ f }}</span>{% endfor %}
+            </p>
+          {% else %}
+            <p class="text-sm text-slate-500">Not read by the Reader yet.</p>
+          {% endif %}
+          <details class="mt-1 text-xs text-slate-500"><summary class="cursor-pointer">Show the raw message (untrusted)</summary>
+            <p class="mt-1 whitespace-pre-line">{{ m.body }}</p></details>
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+    {% if messages|selectattr("direction", "equalto", "in")|list %}
+      <form method="post" action="{{ url_for('fund.read_replies', deal_id=deal.id) }}" class="mt-3">
+        <button class="border border-slate-300 rounded px-3 py-1.5 text-sm hover:bg-slate-50">🔍 Read new replies</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</section>

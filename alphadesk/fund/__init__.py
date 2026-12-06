@@ -64,8 +64,58 @@ def scan_now():
 def lead(lead_id):
     from ..agents.appraiser import latest_valuation
 
+    from ..agents.reader import latest_reply
+
     lead = db.session.get(Lead, lead_id) or abort(404)
-    return render_template("fund/lead.html", lead=lead, valuation=latest_valuation(lead_id))
+    deal = Deal.query.filter_by(lead_id=lead_id).order_by(Deal.id.desc()).first()
+    messages = (Message.query.filter_by(deal_id=deal.id).order_by(Message.created_at, Message.id).all()
+                if deal else [])
+    return render_template("fund/lead.html", lead=lead, valuation=latest_valuation(lead_id), deal=deal,
+                           messages=messages, readings={m.id: latest_reply(m.id) for m in messages if m.direction == "in"},
+                           contact=db.session.get(Contact, lead.contact_id) if lead.contact_id else None,
+                           contacts=Contact.query.order_by(Contact.name).all(), note=request.args.get("note"))
+
+
+@bp.route("/leads/<int:lead_id>/pursue", methods=["POST"])
+def pursue(lead_id):
+    """Open a deal and let the Closer draft the opening message (WP 3C). Nothing is sent.
+    4A's Pursue button on the brief can post here too."""
+    from ..pipeline import start_deal
+
+    lead = db.session.get(Lead, lead_id) or abort(404)
+    contact_id = request.form.get("contact_id", type=int)
+    contact = db.session.get(Contact, contact_id) if contact_id else None
+    _deal, _message, note = start_deal(lead, contact)
+    return redirect(url_for("fund.lead", lead_id=lead_id, note=note))
+
+
+@bp.route("/messages/<int:message_id>/send", methods=["POST"])
+def approve_and_send(message_id):
+    """A person approves a draft and it goes to the seller. Minimal until 4D's approval queue replaces it."""
+    from ..channel import DummyChannel
+
+    msg = db.session.get(Message, message_id) or abort(404)
+    if msg.direction != "out" or msg.status not in ("draft", "pending_approval"):
+        abort(400)
+    DummyChannel("fund").send(msg)
+    deal = db.session.get(Deal, msg.deal_id) if msg.deal_id else None
+    if deal is not None and deal.stage == "found":
+        deal.stage = "contacted"
+        db.session.commit()
+    lead_id = deal.lead_id if deal else None
+    return redirect(url_for("fund.lead", lead_id=lead_id, note="Approved and sent to the seller.")
+                    if lead_id else url_for("fund.approvals"))
+
+
+@bp.route("/deals/<int:deal_id>/read", methods=["POST"])
+def read_replies(deal_id):
+    """Run the Reader on the seller's new messages for this deal (WP 3C). 6A will do this by itself."""
+    from ..agents.reader import read_new
+
+    deal = db.session.get(Deal, deal_id) or abort(404)
+    results = read_new(deal.id)
+    return redirect(url_for("fund.lead", lead_id=deal.lead_id, note=f"The Reader read {len(results)} new repl"
+                            f"{'y' if len(results) == 1 else 'ies'}."))
 
 
 @bp.route("/leads/<int:lead_id>/graph.json")

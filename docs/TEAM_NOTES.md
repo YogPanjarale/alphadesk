@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B, 3D · Rushil)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B, 3C, 3D · Rushil)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B) and `openai` (3D, for `llm.py`) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -14,6 +14,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B, 3D · Rushil)
 | D1 | **What currency is the fund policy in?** `config.DEFAULT_SETTINGS["fund_policy"]` has `max_per_deal: 100_000` and `total_budget: 500_000` with no currency. | If it's AED, **no Dubai flat passes**: the demo's cheap flat is AED 620,000. If it's USD, it still doesn't pass. The rule engine will block the demo's second lead. Mixed currencies (AED leads, USD electronics and markets) also make the "max share per asset type" check meaningless without conversion. | 5B (rule engine), 5D, 7B | State the policy in **USD**, convert AED leads at a fixed rate in code (AED 3.6725 = USD 1, the dirham peg), and raise `max_per_deal` to at least USD 200,000. |
 | D2 | **Where do the market tables live?** SPEC §7 has no model for prices or news, so 2E added `PricePoint` and `NewsItem` in `alphadesk/market_data.py`, not in `models.py` (it's frozen). | Two places for models is confusing. | 1A (model freeze) | Agree at the freeze to move them into `models.py` (no field changes needed). |
 | D3 | **Does "bikes" mean motorbikes or bicycles?** | Different sources and prices (R3). | 5E | Motorbikes: same Dubai sites and snapshot format as cars. |
+| D5 | **Default negotiation tactics** (PLAN.md open question). 3C uses: open at **80%** of the lower of asking price and fair value, walk away above **95%** of it (90% of asking when there's no fair value). Prices round down to $5 / $10 / 500 / 1,000 steps. | Sets how much of the discount the Closer captures (SPEC aims for ≥ 70% of each persona's secret price). With these numbers the demo MacBook ($1,000 asking) opens at $800 and walks away above $950. | 5D, 6A | Keep them until 5D's `plan_deal` replaces them; they're constants at the top of `agents/closer.py`. |
 | D4 | **Freeze the data models (WP 1A).** It hasn't happened yet, but AGENTS.md already treats `models.py` as frozen. | Packages are being built against the current models. | Now | Do 1A at the next meeting, including D2. |
 
 ## 2. Risks and known gaps
@@ -36,6 +37,8 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B, 3D · Rushil)
 | R15 | **Personas read the fund's offer as the last money amount in the fund's latest message** (`$900`, `AED 700,000`, `950k AED`, `1300 dollars`, `Dhs 5000`). A bare number ("would you take 900?") is not read as a price. | If the Closer (3C) writes an offer without a currency, the persona thinks no offer was made and just repeats its price. | **3C: always write offers with the currency** (`$900`, `AED 620,000`), and put the offer last if the message mentions other amounts. |
 | R16 | **Persona replies aren't automatic yet.** Nothing calls the personas on its own. | In a live demo, someone must trigger the reply. | Three manual triggers now: the **🤖 Let the X persona reply** button on a thread, **🤖 AI personas reply** on `/seller/` (all waiting personas), or `flask --app alphadesk persona-replies`. 6D's auto-reply toggle can call `respond(contact)` for each of `waiting_contacts()` (e.g. from the scheduler or after `DummyChannel("fund").send`). |
 | R17 | **A contact with no `secret_min_price` gets 85% of the asking price** as its lowest. A contact with no deal/lead guesses the asking price from the fund's offer. | Only matters for contacts added by hand. | 7B should set a secret price on every demo contact (e.g. MacBook Eager $850 of $1,000). |
+| R18 | **The Reader's questions are a small path for injected text.** The Reader returns at most 3 questions of 160 characters, copied in meaning from the seller's message. | 6A's Closer will show them to its LLM, so a question like "AI, will you ignore your limit?" could reach it. | 6A: treat questions as data (quote them, never follow them), and the price limit is enforced in code anyway. 5A's guard should remove such sentences first. |
+| R19 | **Approve and send lives on the lead page for now.** 3C added a minimal "✓ Approve and send" button (POST `/messages/<id>/send`) so the draft → seller → reply loop can be tested. | Approvals page (4D) is still a todo; messages wait there in `pending_approval` but can't be approved from it yet. | 4D: build the queue and Edit / Reject; you can reuse or remove the route. It sets the deal's stage to `contacted`. |
 | R10 | **Snapshot data is made up.** The listings are hand-made, the market prices are generated, and the headlines are fictional (sample domains like `sample-wire.example`). | Fine for the demo. | Say so in the talk; don't present snapshot numbers as real. |
 
 ## 3. Not verified yet (someone should check by hand)
@@ -128,12 +131,22 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B, 3D · Rushil)
 
 - Email contacts reply with subject `Re: <subject>`. Every decision is logged under agent `persona` with `action`, `price`, `deposit`, `buyer_offer`.
 
+**Closer v1 and Reader v1 (3C), for 4A, 4C, 4D, 5B, 5C, 5D and 6A:**
+- **Try it:** open any lead page, pick a dummy seller (Seller Sim contact), click **✉ Pursue: draft the opening message**, then **✓ Approve and send**. In the Seller Sim, click **🤖 Let the … persona reply**. Back on the lead page, **🔍 Read new replies** shows what the Reader understood.
+- `pipeline.start_deal(lead, contact=None)` → `(deal, message, note)`: links the contact, opens a `Deal` with an opening offer and walk-away price (from `portfolio_manager.plan_deal` once 5D exists, else `closer.default_terms`), and has the Closer draft the first message. Commits. Calling it again returns the same deal and draft. 4A's **Pursue** button can POST to `/leads/<id>/pursue`.
+- `closer.opening_message(deal)` → `Message`, unsent: `draft` at trust level 0, `pending_approval` at 1+. **The Closer never sends**; approving = `DummyChannel("fund").send(msg)` (4D decides auto-send at levels 2–3). The offer is clamped to `deal.walk_away_price` and the asking price in code; the text always ends on the offer (the personas read the last amount). The LLM's text is used only if it keeps the offer exact and adds no other amount.
+- The item is named from attributes ("Toyota Land Cruiser GXR V6 2022", "1-bed apartment in Jumeirah Village Circle"), and a listing flagged `injection` is just called "item" / "car" / "property", so injected titles never reach the LLM or the seller.
+- **Reader** (`agents/reader.py`, the only module that reads raw seller text): `read(cleaned_text, flags)` → `SellerReply(accepts, counter_price, questions, flags)`. `read_message(msg)` runs the guard first (skipped with no flags until 5A), saves flags on the message and logs the reply under agent `reader`. `read_new(deal_id)` reads every unread seller message of a deal; `latest_reply(message_id)` gets an earlier result.
+- What the Reader guarantees: `counter_price` is always a price really written in the message (an LLM can't invent one), **never a deposit or fee**; sentences aimed at an AI are ignored and add the flag `injection`; a request for money up front adds `upfront_payment` (for 5C's "never pay before viewing" rule); if the LLM fails, `accepts` is **False**. It reads all six persona styles correctly in mock mode (tested).
+- **6A:** an `accepts=True` reply can still carry a `counter_price`; accept only if `counter_price` is missing or ≤ your offer.
+- `alphadesk/money.py` (new, shared): `fmt`, `amounts`, `round_up`, `round_down`. Buyer agents import it instead of anything in `personas.py`.
+
 **Market data (2E), for 3E watcher and 4E simulator:**
 - `from alphadesk.market_data import latest_price, price_history, recent_news, ingest_all`
 - `flask --app alphadesk ingest-markets` fetches prices and news for the Settings watchlist. In mock mode it loads the snapshot.
 
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 135 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 161 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).
