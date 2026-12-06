@@ -336,6 +336,13 @@ def decide(deal: Deal, reply: SellerReply) -> Step:
     if outcome == "block":
         return Step("blocked", price=agree, round=t.rounds, reasons=reasons,
                     reason="a rule blocks agreeing this price: " + "; ".join(reasons))
+    # WP 10C: a backstop in code, in case the Risk agent (an LLM) didn't write "Never pay before viewing": never
+    # agree with a seller whose messages the guard or Reader flagged as a scam or as asking for money up front.
+    # 10C found that with every LLM fooled, the Closer agreed the Scammer's price (docs/results.md, 10C).
+    suspect = sorted({"scam", "upfront_payment"} & (set(reply.flags or []) | set(t.seller_flags)))
+    if suspect:
+        return Step("blocked", price=agree, round=t.rounds, reasons=[f"the seller is flagged: {', '.join(suspect)}"],
+                    reason=f"never agree with a seller flagged {', '.join(suspect)} (code backstop)")
     return Step("accept", price=agree, round=t.rounds, reason=why, needs_approval=outcome == "approval",
                 reasons=reasons, questions=questions)
 

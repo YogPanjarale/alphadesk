@@ -542,6 +542,10 @@ def register_cli(app) -> None:
         if write:
             click.echo(f"Wrote {write_section('10A', markdown_10a(res, graph_only))}")
 
+    from . import baseline  # WP 10C: `evaluate single-agent`
+
+    baseline.add_commands(evaluate)
+
     @evaluate.command("closer")
     @click.option("--persona", type=click.Choice(CLOSER_PERSONAS), help="Only this persona.")
     @click.option("--write", is_flag=True, help="Also update the 10B section of docs/results.md.")

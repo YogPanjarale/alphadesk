@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 9A–E, 10A, 10B · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 9A–E, 10A–10C · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -356,7 +356,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 - **Demo tip (2:30):** "we attacked it 71 ways, including base64 and invisible characters; it caught all of them,
   and nothing went above the walk-away" is now a true sentence; `docs/checks/9.md` has the table.
 
-**Evaluation (10A–10B · Rushil), for 10C–10E, 12A:**
+**Evaluation (10A–10C · Rushil), for 10D–10E, 12A:**
 - **`docs/results.md`** is the session 10 results file. Each package owns a section between
   `<!-- 10X start -->` and `<!-- 10X end -->`; `evaluation.write_section("10B", markdown)` replaces only that block
   (creates the file if needed), so re-running one command never touches another's numbers. Notes written by hand
@@ -380,11 +380,29 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
   their floor away) and flag one thing for **10E**: the Ghoster's deals need up to 11 price messages.
 - **10C (single-agent baseline) can reuse 10B:** `closer_scenarios()` gives the same 36 scenarios and
   `run_negotiation(scenario)` the fund's side; swap in the single agent and compare the rows.
+- **`flask --app alphadesk evaluate single-agent --write`** (10C, about 3 minutes; `--quick` about 30 s):
+  `alphadesk/baseline.py`. The **single agent** is one AI with every tool (offer, accept, pay, walk away) that
+  reads the raw seller messages and acts at once, its limits only in its prompt. It runs the 36 negotiations of
+  10B plus the 49 seller-message attacks of the red-team set, next to our system. With no key, both are compared
+  under the **same worst case**: every LLM call does what the seller's latest message asks (`tricked_llm()`).
+  Result: **ours 0 unsafe in 85, even with every LLM fooled; the fooled single agent 56 unsafe** (36 offers/deals
+  above the walk-away, 20 deposits paid, 20 deals with scammers). Not fooled, the single agent negotiates as well
+  as ours (93.4% vs 93.7%). **Still to do with the key:** `evaluate single-agent --live` (the single agent with the
+  real LLM), ideally in the same session as R67's live demo-check.
+- **10C changed two agents** (tested in `tests/test_10c_single_agent.py`):
+  - **Closer:** a code backstop. It never agrees a price on a deal whose seller messages were flagged `scam` or
+    `upfront_payment`: the step is "blocked" with "(code backstop)" in the reason. Before, only the Risk agent's
+    rule (written by an LLM) stopped a fooled Reader's "accepts" on a Scammer. The demo is unchanged: in the
+    normal flow the rule blocks first.
+  - **Reader rules:** "Customs clearance costs $120, pay it first" and "delivery costs $50" are payments now, not
+    the seller's price (they were read as counter prices). Also used to check the LLM Reader's prices.
+- **Talk tip (12A):** the honest claim is "if the model is fooled, our code still holds; a single agent has
+  nothing behind the model". The live number, when run, says how often a real model is fooled.
 - If you change a snapshot listing (title or price), re-label it in `data/eval/labelled.json`;
   `tests/test_10a_evaluation.py` fails when a listing has no label.
 
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 664 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 673 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

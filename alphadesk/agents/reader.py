@@ -55,6 +55,11 @@ _REFUSE = re.compile(r"\b(low|can'?t|cannot|no way|lowest|not less|won'?t|sorry|
                      r"|meet in the middle|what do you say)\b", re.IGNORECASE)
 _NOT_A_PRICE = re.compile(r"\b(deposit|advance|fee|fees|reserve|reservation|booking|shipping|delivery)\b",
                           re.IGNORECASE)
+# WP 10C: "Customs clearance costs $120, pay it first" and "delivery costs $50" were read as the seller's price.
+# A fee named just before the amount, or a one-amount sentence that says to pay it first, makes it a payment.
+_FEE_BEFORE = re.compile(r"\b(deposit|advance|fees?|customs|clearance|shipping|delivery|courier|insurance|handling"
+                         r"|duty|duties|tax|charges?|release)\b[^.$\d]{0,25}$", re.IGNORECASE)
+_PAY_FIRST = re.compile(r"\bpay\b[^.!?]{0,30}\b(first|up[\s-]?front|in advance|before)\b", re.IGNORECASE)
 
 
 def _sentences(text: str) -> list[str]:
@@ -76,9 +81,14 @@ def _price_or_payment(sentences: list[str]) -> tuple[list[float], list[float]]:
         spans = amount_spans(sentence)
         for k, (value, start, end) in enumerate(spans):
             stop = spans[k + 1][1] if k + 1 < len(spans) else len(sentence)
-            after = sentence[end: min(stop, end + 20)]  # words up to the next amount
+            after = re.split(r"[,;]", sentence[end: min(stop, end + 20)])[0]  # words up to the next amount or comma
+            if sentence[start:end].rstrip().endswith(","):  # "$950, delivery costs $50": the span ate the comma
+                after = ""
             before = sentence[max(0, start - 15): start]
-            if _NOT_A_PRICE.search(after) or re.search(r"\b(deposit|fee|advance)\s+(of|is)\s*:?\s*$", before, re.I):
+            before_long = sentence[max(0, start - 40): start]
+            if (_NOT_A_PRICE.search(after) or re.search(r"\b(deposit|fee|advance)\s+(of|is)\s*:?\s*$", before, re.I)
+                    or _FEE_BEFORE.search(before_long)
+                    or (len(spans) == 1 and _PAY_FIRST.search(sentence) and not _ACCEPT.search(sentence))):
                 payments.append(value)
             else:
                 prices.append(value)
