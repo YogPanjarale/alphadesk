@@ -1,6 +1,7 @@
 """Background jobs (WP 3A): the morning scan at the time in Settings ("scan_schedule", default "daily 07:00"),
 and the market watch at the same time (WP 3E: fetch prices and news, apply the playbook).
 The daily market review (WP 6C) can add its job here with `add_job`.
+The Risk agent (WP 5C) reviews the rulebook daily at RISK_TIME, before the morning scan.
 
 The scheduler starts on the web server's first request, so tests, `flask init-db` and other CLI commands
 never start it. Turn it off with ALPHADESK_SCHEDULER=0 in .env. It is never started when TESTING is on.
@@ -20,6 +21,8 @@ SCAN_JOB_ID = "morning_scan"
 MARKET_JOB_ID = "market_watch"
 SIM_JOB_ID = "simulator_update"
 SIM_JOB_SECONDS = 10  # a third of a simulated day on the 30 s demo clock
+RISK_JOB_ID = "risk_review"
+RISK_TIME = (6, 30)  # daily, before the default 07:00 scan, so the day starts with an up-to-date rulebook
 
 _lock = threading.Lock()
 _scheduler: BackgroundScheduler | None = None
@@ -58,6 +61,14 @@ def sim_job(app) -> None:
         update_open_positions()
 
 
+def risk_job(app) -> int:
+    """The daily Risk agent review (WP 5C). Returns the number of rules it created or proposed."""
+    from .agents.risk_agent import review
+
+    with app.app_context():
+        return len(review())
+
+
 def _schedule_text(app) -> str | None:
     from .models import Setting, db
 
@@ -85,6 +96,8 @@ def start(app) -> BackgroundScheduler | None:
                           replace_existing=True, coalesce=True, misfire_grace_time=3600)
         scheduler.add_job(sim_job, IntervalTrigger(seconds=SIM_JOB_SECONDS), args=[app], id=SIM_JOB_ID,
                           replace_existing=True, coalesce=True, max_instances=1)
+        scheduler.add_job(risk_job, CronTrigger(hour=RISK_TIME[0], minute=RISK_TIME[1]), args=[app],
+                          id=RISK_JOB_ID, replace_existing=True, coalesce=True, misfire_grace_time=3600)
         scheduler.start()
         _scheduler = scheduler
         app.logger.info("Scheduler started: morning scan daily at %02d:%02d", hour, minute)

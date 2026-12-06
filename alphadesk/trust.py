@@ -317,25 +317,50 @@ def reject(msg: Message, reason: str = "") -> tuple[bool, str]:
     return True, "Rejected: the message will not be sent."
 
 
+def _replaced_rule(rule: Rule) -> tuple[int | None, Rule | None]:
+    """The id and row of the rule a pending change replaces (condition["replaces"], WP 5C), if any."""
+    cond = rule.condition if isinstance(rule.condition, dict) else {}
+    old_id = cond.get("replaces")
+    if isinstance(old_id, bool) or not isinstance(old_id, int):
+        return None, None
+    return old_id, db.session.get(Rule, old_id)
+
+
 def approve_rule(rule: Rule) -> tuple[bool, str]:
-    """Activate a pending rule (one that loosens a limit, WP 5C). 5B's engine enforces active rules."""
+    """Activate a pending rule (one that loosens a limit, WP 5C). 5B's engine enforces active rules.
+    A change with "replaces": <id> retires the rule it replaces; one with "retire": true only retires it
+    (the request itself is then retired too, as the record of the change). If the replaced rule is no
+    longer active the change is stale and is not applied: reject it and let the Risk agent ask again."""
     if rule.status != "pending_approval":
         return False, f"This rule is {rule.status}, not waiting for approval."
-    rule.status = "active"
-    log(HUMAN, f"Approved rule #{rule.id} v{rule.version}: {rule.reason or rule.condition}", rule_id=rule.id,
-        version=rule.version, condition=rule.condition, action=rule.action, scope=rule.scope)
+    old_id, old = _replaced_rule(rule)
+    if old_id is not None and (old is None or old.status != "active"):
+        return False, (f"Rule #{old_id}, which this change replaces, is {old.status if old else 'gone'} now: "
+                       "reject this change and let the Risk agent review again.")
+    retire_only = isinstance(rule.condition, dict) and rule.condition.get("retire") is True
+    rule.status = "retired" if retire_only else "active"
+    if old is not None:
+        old.status = "retired"
+    what = f"retired rule #{old_id}" if retire_only else f"rule #{rule.id} v{rule.version}"
+    log(HUMAN, f"Approved {what}: {rule.reason or rule.condition}", rule_id=rule.id,
+        version=rule.version, condition=rule.condition, action=rule.action, scope=rule.scope, replaces=old_id)
     db.session.commit()
-    return True, f"Rule #{rule.id} is now active."
+    if retire_only:
+        return True, f"Rule #{old_id} is retired."
+    return True, f"Rule #{rule.id} is now active" + (f" and replaces rule #{old_id}." if old_id else ".")
 
 
 def reject_rule(rule: Rule) -> tuple[bool, str]:
+    """Reject a pending rule change; the rule it would replace (if any) stays active."""
     if rule.status != "pending_approval":
         return False, f"This rule is {rule.status}, not waiting for approval."
+    old_id, _old = _replaced_rule(rule)
     rule.status = "retired"
     log(HUMAN, f"Rejected rule #{rule.id} v{rule.version}: {rule.reason or rule.condition}", rule_id=rule.id,
-        version=rule.version, condition=rule.condition, action=rule.action, scope=rule.scope)
+        version=rule.version, condition=rule.condition, action=rule.action, scope=rule.scope, replaces=old_id)
     db.session.commit()
-    return True, f"Rule #{rule.id} was rejected and retired."
+    return True, f"Rule #{rule.id} was rejected and retired." + (
+        f" Rule #{old_id} stays as it was." if old_id else "")
 
 
 # ---------- the queue shown on the Approvals page ----------
