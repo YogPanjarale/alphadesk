@@ -9,7 +9,13 @@
         · {{ r.created_at.strftime("%d %b %H:%M") if r.created_at else "" }}
         {% if row.replaces %}· replaces rule #{{ row.replaces }}{% endif %}
       </p>
+      {% if r.status == "pending_approval" %}
+      <p class="font-medium mt-1" data-rule-change>{{ r|rule_change }}</p>
+      {% elif r.condition is mapping and r.condition.retire %}
+      <p class="font-medium mt-1">🗄 Request to retire rule #{{ row.replaces }} ({{ r.status|replace("_", " ") }})</p>
+      {% else %}
       <p class="font-medium mt-1">{{ row.words }}</p>
+      {% endif %}
       {% if r.reason %}<p class="text-sm text-slate-600 mt-1">Why: {{ r.reason }}</p>{% endif %}
       {% if row.problem %}<p class="text-sm text-amber-800 mt-1">⚠ The engine can't read this rule ({{ row.problem }}), so everything in its scope waits for a person.</p>{% endif %}
       <details class="mt-1 text-xs text-slate-500"><summary class="cursor-pointer">Condition as stored</summary>
