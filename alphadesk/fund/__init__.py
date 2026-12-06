@@ -156,20 +156,20 @@ def pursue(lead_id):
 
 @bp.route("/messages/<int:message_id>/send", methods=["POST"])
 def approve_and_send(message_id):
-    """A person approves a draft and it goes to the seller. Minimal until 4D's approval queue replaces it."""
-    from ..channel import DummyChannel
+    """A person approves a draft and it goes to the seller (WP 4D: `trust.approve` re-checks the walk-away
+    limit and the rule engine, logs the click as "human", sends through DummyChannel("fund") and moves the
+    deal to `contacted`). Used by the lead page and the Approvals page (form field next=approvals)."""
+    from .. import trust
 
     msg = db.session.get(Message, message_id) or abort(404)
     if msg.direction != "out" or msg.status not in ("draft", "pending_approval"):
         abort(400)
-    DummyChannel("fund").send(msg)
+    _ok, note = trust.approve(msg)
+    if request.form.get("next") == "approvals":
+        return redirect(url_for("fund.approvals", note=note))
     deal = db.session.get(Deal, msg.deal_id) if msg.deal_id else None
-    if deal is not None and deal.stage == "found":
-        deal.stage = "contacted"
-        db.session.commit()
     lead_id = deal.lead_id if deal else None
-    return redirect(url_for("fund.lead", lead_id=lead_id, note="Approved and sent to the seller.")
-                    if lead_id else url_for("fund.approvals"))
+    return redirect(url_for("fund.lead", lead_id=lead_id, note=note) if lead_id else url_for("fund.approvals", note=note))
 
 
 @bp.route("/deals/<int:deal_id>/read", methods=["POST"])
@@ -304,9 +304,57 @@ def inbox_thread_messages(contact_id):
 
 @bp.route("/approvals")
 def approvals():
-    pending = Message.query.filter_by(status="pending_approval").all()
-    rules = Rule.query.filter_by(status="pending_approval").all()
-    return render_template("fund/approvals.html", pending=pending, rules=rules)
+    """The approval queue (WP 4D): outgoing messages waiting for a person, and rules that loosen a limit."""
+    from .. import trust
+
+    return render_template("fund/approvals.html", note=request.args.get("note"), **_approvals_context(trust))
+
+
+def _approvals_context(trust):
+    items = trust.queue()
+    level = trust.trust_level()
+    return {"items": items, "pending": [i["msg"] for i in items if i["msg"].status == "pending_approval"],
+            "rules": Rule.query.filter_by(status="pending_approval").order_by(Rule.created_at, Rule.id).all(),
+            "level": level, "level_text": trust.LEVELS[level]}
+
+
+@bp.route("/approvals/queue")
+def approvals_queue():
+    """HTMX partial, polled by the Approvals page (paused while an edit box is open)."""
+    from .. import trust
+
+    return render_template("fund/_approvals_queue.html", **_approvals_context(trust))
+
+
+@bp.route("/approvals/messages/<int:message_id>/edit", methods=["POST"])
+def approvals_edit(message_id):
+    """Edit, then approve. An amount above the walk-away price is refused and nothing changes (rule 5)."""
+    from .. import trust
+
+    msg = db.session.get(Message, message_id) or abort(404)
+    _ok, note = trust.edit_and_approve(msg, request.form.get("body", ""), request.form.get("subject"))
+    return redirect(url_for("fund.approvals", note=note))
+
+
+@bp.route("/approvals/messages/<int:message_id>/reject", methods=["POST"])
+def approvals_reject(message_id):
+    from .. import trust
+
+    msg = db.session.get(Message, message_id) or abort(404)
+    _ok, note = trust.reject(msg, request.form.get("reason", ""))
+    return redirect(url_for("fund.approvals", note=note))
+
+
+@bp.route("/approvals/rules/<int:rule_id>/<decision>", methods=["POST"])
+def approvals_rule(rule_id, decision):
+    """Approve or reject a pending rule (a looser rule from the Risk agent, WP 5C)."""
+    from .. import trust
+
+    rule = db.session.get(Rule, rule_id) or abort(404)
+    if decision not in ("approve", "reject"):
+        abort(400)
+    _ok, note = (trust.approve_rule if decision == "approve" else trust.reject_rule)(rule)
+    return redirect(url_for("fund.approvals", note=note))
 
 
 @bp.route("/deals")

@@ -21,7 +21,8 @@ def start_deal(lead: Lead, contact: Contact | None = None) -> tuple[Deal | None,
 
     `contact` links the lead to a Seller Sim contact first (leads from the plug-ins have none, R6).
     If the lead already has an open deal, its existing opening message is returned instead of a new one.
-    Nothing is sent: the draft waits for a person (trust level), and 4D's Approve sends it.
+    The trust level (WP 4D, `trust.apply`) decides: at levels 0–1 the draft waits for a person and 4D's Approve
+    sends it; at level 2–3 it may go out by itself when the limits and the rule engine allow it.
     """
     from .agents import closer, portfolio_manager
 
@@ -57,7 +58,12 @@ def start_deal(lead: Lead, contact: Contact | None = None) -> tuple[Deal | None,
 
     lead.status = "pursued"
     message = closer.opening_message(deal)
+    from . import trust  # WP 4D: the trust level decides whether the opening goes out by itself
+
+    decision = trust.apply(message, deal, kind="first_contact")
     db.session.commit()
+    if decision.auto_send:
+        return deal, message, f"Opening message sent automatically (trust level {decision.level})."
     return deal, message, "Opening message drafted."
 
 
