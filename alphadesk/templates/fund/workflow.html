@@ -4,8 +4,9 @@
 {{ page_title("Workflow", "The multi-agent system as a node graph. Click a node to see what it does and its latest events.") }}
 {# WP 4G: nodes and edges come from alphadesk/workflow_graph.py via /workflow/graph.json; the side panel is the
    HTMX partial /workflow/nodes/<id>/events, polled every 3 s.
-   WP 7D: poll a JSON state endpoint every 1–2 s and set classes on the same node / edge ids
-   (idle / working / done / blocked, animated edges, deal replay, a red edge when an attack is caught). #}
+   WP 7D: static/workflow_live.js polls /workflow/state.json every 1.5 s and sets classes on the same node / edge
+   ids (working / caught / recent, animated edges, red edges for caught attacks, new rule nodes), and replays one
+   deal or suggestion from /workflow/replay.json (alphadesk/workflow_live.py). #}
 
 {% set lanes = [("lane_buyer", "Buyer flow"), ("lane_control", "Guardrails and control"),
                 ("lane_markets", "Markets flow"), (None, "Between the platforms"), ("lane_seller", "Seller Sim (separate platform)")] %}
@@ -44,6 +45,27 @@
   </div>
 </div>
 
+{# ---- WP 7D: live status and "follow one deal" replay ---- #}
+<div class="bg-white rounded-xl shadow-sm border p-3 mb-3 text-sm flex flex-wrap items-center gap-3" id="workflow-live-bar">
+  <span id="workflow-live-status" class="font-medium" role="status" aria-live="polite">● Live: connecting…</span>
+  <span class="text-slate-300">|</span>
+  <label for="replay-pick" class="text-slate-500">Follow one</label>
+  <select id="replay-pick" class="border rounded px-2 py-1 bg-white max-w-xs">
+    <option value="">Choose a deal or suggestion…</option>
+    {% if choices.deals %}<optgroup label="Deals">
+      {% for d in choices.deals %}<option value="deal:{{ d.id }}" {% if replay_deal == d.id %}selected{% endif %}>{{ d.label }}</option>{% endfor %}
+    </optgroup>{% endif %}
+    {% if choices.suggestions %}<optgroup label="Market suggestions">
+      {% for s in choices.suggestions %}<option value="suggestion:{{ s.id }}" {% if replay_suggestion == s.id %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
+    </optgroup>{% endif %}
+  </select>
+  <button type="button" id="replay-play" class="border rounded px-2 py-1 hover:bg-slate-100" disabled>▶ Play</button>
+  <button type="button" id="replay-pause" class="border rounded px-2 py-1 hover:bg-slate-100" disabled>⏸ Pause</button>
+  <button type="button" id="replay-step" class="border rounded px-2 py-1 hover:bg-slate-100" disabled>⏭ Step</button>
+  <button type="button" id="replay-live" class="border rounded px-2 py-1 hover:bg-slate-100 hidden">⟲ Back to live</button>
+  <p id="replay-caption" class="basis-full text-slate-700 empty:hidden" aria-live="polite"></p>
+</div>
+
 {# ---- the graph, with the side panel as a drawer over its right edge ---- #}
 <div class="relative bg-white rounded-xl shadow-sm border overflow-hidden" style="height: 640px">
   <div id="workflow-graph" class="absolute inset-0" aria-label="Workflow graph"></div>
@@ -59,6 +81,12 @@
     </div>
     <div id="node-panel" class="p-4 overflow-y-auto flex-1"></div>
   </aside>
+</div>
+
+{# ---- WP 7D: the latest steps, in words (the graph's animation, for people who don't watch it) ---- #}
+<div class="mt-3 bg-white rounded-xl shadow-sm border p-3 text-sm">
+  <h2 class="text-xs uppercase tracking-wide text-slate-500">Latest steps · live</h2>
+  <ol id="workflow-ticker" class="mt-1 divide-y text-slate-700"><li class="py-1 text-slate-400">Waiting for the next step…</li></ol>
 </div>
 
 {% if unmapped %}
@@ -92,11 +120,13 @@
 </div>
 
 <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="{{ url_for('static', filename='workflow_live.js') }}"></script>
 <script>
 (function () {
   const GRAPH_URL = "{{ url_for('fund.workflow_graph_json') }}";
   const PANEL_URL = "{{ url_for('fund.workflow_node_events', node_id='__ID__') }}";
   const FOCUS = {{ (focus or "") | tojson }};
+  const RULEBOOK_URL = "{{ url_for('fund.rulebook') }}";
   const drawer = document.getElementById("node-drawer");
   const panel = document.getElementById("node-panel");
   let cy = null;
@@ -191,6 +221,7 @@
       ],
     });
     cy.on("tap", "node", function (evt) {
+      if (evt.target.hasClass("rule-node")) { window.location = RULEBOOK_URL; return; }
       if (!evt.target.hasClass("lane")) openNode(evt.target.id());
     });
     cy.on("mouseover", "node", function (evt) {
@@ -198,7 +229,39 @@
     });
     cy.on("mouseout", "node", function () { cy.container().style.cursor = ""; });
     document.getElementById("workflow-fit").addEventListener("click", function () { cy.fit(undefined, 24); });
-    window.alphadeskWorkflow = {cy: cy, open: openNode};  // for WP 7D and the browser console
+    // WP 7D: live states, step-by-step animation, red attack edges, new rules, replay
+    const live = AlphadeskLive.attach(cy, {
+      stateUrl: "{{ url_for('fund.workflow_state_json') }}", replayUrl: "{{ url_for('fund.workflow_replay_json') }}",
+      status: document.getElementById("workflow-live-status"), caption: document.getElementById("replay-caption"),
+      ticker: document.getElementById("workflow-ticker"), onMode: setMode});
+    const pick = document.getElementById("replay-pick");
+    const buttons = ["replay-play", "replay-pause", "replay-step"].map(function (id) { return document.getElementById(id); });
+    function setMode(m) {
+      document.getElementById("replay-live").classList.toggle("hidden", m !== "replay");
+      buttons.forEach(function (b) { b.disabled = m !== "replay"; });
+      if (m === "live") pick.value = "";
+    }
+    function choose() {
+      if (!pick.value) { live.live(); return; }
+      const parts = pick.value.split(":");
+      live.start(parts[0], parts[1]).then(function () { live.play(); });
+      const url = new URL(window.location);
+      url.searchParams.delete("deal"); url.searchParams.delete("suggestion");
+      url.searchParams.set(parts[0], parts[1]);
+      history.replaceState(null, "", url);
+    }
+    pick.addEventListener("change", choose);
+    buttons[0].addEventListener("click", live.play);
+    buttons[1].addEventListener("click", live.pause);
+    buttons[2].addEventListener("click", live.step);
+    document.getElementById("replay-live").addEventListener("click", function () {
+      live.live();
+      const url = new URL(window.location);
+      url.searchParams.delete("deal"); url.searchParams.delete("suggestion");
+      history.replaceState(null, "", url);
+    });
+    if (pick.value) choose();
+    window.alphadeskWorkflow = {cy: cy, open: openNode, live: live};  // for the browser console
     if (drawer.dataset.current) highlight(drawer.dataset.current);
     if (FOCUS) openNode(FOCUS);
   }).catch(function () {

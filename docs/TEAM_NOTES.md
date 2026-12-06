@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7C · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7D · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -68,15 +68,19 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7C · Rushil
 | R43 | **The lead page's comparables graph (4B) doesn't draw comparables found only by vector search**, and the table doesn't show `citation`/`source` yet. | Citations are in the data, not yet on screen. | 7F or 11A: show `c.citation` / `c.source` in `lead.html` and add vector-only comparables to `graph_for`. |
 | R44 | **Importing LangGraph takes about 2 s** (11 s the very first time, while Python compiles it). It is imported only when the first workflow runs (first scan, Pursue or Read replies), not at app start. | The first click after a server start is a little slower. | Nothing to do; warm it up by clicking Scan now before the demo. |
 | R45 | **`rules.check("pursue_deal")` runs inside `portfolio_manager.plan` (5D), not in the graph's `rule_engine` node.** The node acts on that verdict: it opens the deal, or ends the run when the rule engine blocked it. Likewise, in a negotiation the rule engine and the trust level run inside the Closer's step (6A), and the `human` node only records the outcome. | The graph shows the right order, but you can't swap the rule engine out by editing the graph alone. | Fine for the demo. If someone wants a pure rule-engine node: split `pm.plan` into terms + `_rules` (both already exist) and call `_rules` from `pipeline.node_rule_engine`. |
-| R46 | **The scheduler's negotiation tick is not a LangGraph run.** `pipeline.negotiate_tick()` (every 5 s) runs the same node functions in a batch: read every open deal, **one** Risk review for all of them, then each deal's Closer step. A per-deal graph run would review the rulebook once per deal. | The live view (7D) sees tick activity only through the agents' own events, not as a `workflow` run. | 7D: light nodes from the agents' events (`workflow_graph.node_for_agent`) as 4G already does; use the `workflow` runs for "follow one deal" replay. |
+| R46 | ✅ **Handled by 7D:** the live graph lights nodes from every agent's own events, so tick activity shows like any other. Was: **The scheduler's negotiation tick is not a LangGraph run.** `pipeline.negotiate_tick()` (every 5 s) runs the same node functions in a batch: read every open deal, **one** Risk review for all of them, then each deal's Closer step. A per-deal graph run would review the rulebook once per deal. | The live view (7D) sees tick activity only through the agents' own events, not as a `workflow` run. | 7D: light nodes from the agents' events (`workflow_graph.node_for_agent`) as 4G already does; use the `workflow` runs for "follow one deal" replay. |
 | R47 | **`seed-demo` and the Reset button delete everything**: every lead, deal, message, rule the Risk agent wrote, suggestion and log, and the settings (back to the defaults + `data/demo.json`). The CLI asks first (`--yes` skips); the button needs RESET typed in. | Someone wipes a rehearsal they wanted to keep. | Copy `alphadesk.db` first if you want to keep a run. |
 | R48 | **The vector store isn't per database.** It lives in `instance/chroma` whatever `DATABASE_URL` says, so a reset of a test database also empties the vector collections of the main one. | Vector comparables are missing until the next sync. | Harmless: `flask --app alphadesk index` (or the next scan's sync) rebuilds them. 11A: put the vector dir next to the database. |
 | R49 | **A reset while the server runs works (the button does it), but a scheduler job that is mid-run can log one stale line or fail once** on a row that was just deleted. Not seen in tests or in the browser check. | One odd log line. | Use the button, or stop the server before `flask seed-demo`. |
 | R50 | **The demo always starts from the snapshot** (prices and headlines), even with live keys, so every rehearsal is the same. "Fetch markets" with live keys afterwards adds live data on top. | The demo shows snapshot dates. | Intended (SPEC §10 backup demo). Don't click Fetch markets during the demo. |
 | R51 | **Only the planted listing gets the seller, matched by exact title.** If someone edits a snapshot title, that seller's lead stops being linked (no error). | A persona's deal can't be started. | `tests/test_7b_seed_demo.py::test_scan_now_links_the_six_planted_listings` fails, so you'll notice. Edit `data/demo.json` together with the snapshot. |
 | R52 | **The Market analyst now reviews the playbook every time a simulated trade closes** (7C), not only at 07:30. Safe because it changes a rule only with enough evidence (6C), and a changed rule starts a new version with zero trades, so the same loss can't tighten it twice. | More `market_analyst` log lines (one review per close). | Fine for the demo: the crude oil rule is tightened about 60 s after "Check markets now". |
-| R53 | **The simulator job (every 10 s) is now a LangGraph "track" run**, but only while a position is open, and a run that closed nothing is not logged (a heartbeat). | 7D sees a `workflow` run only when something closes. | 7D: light the Simulator node from the `simulator` agent's events (4G already does). |
+| R53 | ✅ **Handled by 7D** (same as R46). Was: **The simulator job (every 10 s) is now a LangGraph "track" run**, but only while a position is open, and a run that closed nothing is not logged (a heartbeat). | 7D sees a `workflow` run only when something closes. | 7D: light the Simulator node from the `simulator` agent's events (4G already does). |
 | R54 | **Times on the Follow page are UTC** (like the rest of the app's logs), so they read about 4 h behind Dubai. | Confusing on stage if someone reads the clock. | 11A (polish): show local time everywhere, or say "UTC". |
+| R55 | **The live graph needs internet for Cytoscape.js** (loaded from unpkg, like 4G's page). Offline, the Workflow page shows the node list and the dashboard a link instead of the graph. | The backup demo (8C, offline) has no live graph. | 8C / 11A: save `cytoscape.min.js` into `alphadesk/static/` and point both pages at it. |
+| R56 | **The edge an event "came along" is a best guess** from the event log: the latest earlier event (≤ 30 s, ≤ 15 events back, same deal) whose node has an edge to this one. Steps that the 4G graph has no edge for (e.g. the Closer calling the rule engine during a negotiation) borrow an older edge (Portfolio manager → Rule engine) or light no edge. | Now and then an arrow lights that isn't the exact call. | Fine for the demo. To make it exact, agents could log `from_node=`; or add the missing edges (closer → rule_engine, reader → risk_agent) to `workflow_graph.EDGES`. |
+| R57 | **The polling cost:** each open Workflow page or dashboard asks `/workflow/state.json` every 1.5 s (a group-by over the whole event log plus the last 5 minutes of events). Fine with a few thousand events. Hidden tabs don't poll. | Slower with tens of thousands of events. | `flask seed-demo` before the demo keeps the log small. |
+| R58 | **"Caught attack" means**: a guard event, a Reader reply with flags, a listing or headline blocked, or a rule engine **block**. A "needs a person" verdict isn't red (it's a check, not a catch). Red edges stay 5 minutes, new rule nodes are "new" (green, moving) for 10 minutes. | — | Tune `ALERT_S`, `NEW_RULE_S` in `workflow_live.py`. |
 
 ## 3. Not verified yet (someone should check by hand)
 
@@ -90,7 +94,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7C · Rushil
 | Finnhub's terms (non-commercial free tier?) | R6 | Only matters if we add stocks. |
 | eBay live search | 2A | Tested against a fake only. Nobody has eBay keys yet. |
 
-## 4. How to use what's built (2A–7C)
+## 4. How to use what's built (2A–7D)
 
 **Setup after pulling:** run `flask --app alphadesk init-db` once more. It adds the 2E tables and deletes nothing. New `.env` settings, all optional (empty = snapshot): `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_ENV`, `EBAY_MARKETPLACE_ID`, `ALPHAVANTAGE_API_KEY`. Copy them from `.env.example`.
 
@@ -256,8 +260,19 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7C · Rushil
 - **Rehearse without the browser:** `flask --app alphadesk watch-markets --no-fetch --follow` prints the suggestions, then every close and playbook change until every position has a result (about 2.5 min).
 - Workflow runs are logged with `suggestion_ids`, `closed_ids` and `criterion_ids` (the new playbook versions).
 
+**Live workflow view (7D), for 7E, 7F, 8A, 11A:**
+- **Workflow page** (`/workflow`): the 4G graph is now live. `alphadesk/static/workflow_live.js` polls `/workflow/state.json` every 1.5 s (`alphadesk/workflow_live.py`):
+  - new events play **one by one** (about 0.45 s each): the node pulses yellow and the edge it came along moves, so a Pursue or a negotiation lights up step by step even when its events arrive in one poll. The **Latest steps** list under the graph says the same in words.
+  - node states as a border **and** a word: `⚙ working` (event in the last 5 s), `⚠ caught` (caught an attack in the last 5 min), `✓ recent` (last 60 s).
+  - **red edges** labelled "⚠ attack caught": a seller message caught by the guard or Reader → `channel → guard → reader`; a listing → `plug-ins → guard → scout`; a headline → `market feeds → guard → market watcher`; a rule engine block → `rulebook → rule engine`.
+  - **a new node for each rule the Risk agent writes** (right of the Rulebook, newest 4), with a "new rule" link from the Risk agent (green and moving for 10 min) and an "enforced" link to the rule engine. Click it → Rulebook.
+- **Follow one deal (replay):** the "Follow one" menu on the Workflow page (or `/workflow?deal=ID`, `/workflow?suggestion=ID`) dims the graph and lights the deal's steps in order with a caption ("Step 11 of 19 · Guard: ⚠ Guard flagged incoming text: scam…"). ▶ Play, ⏸ Pause, ⏭ Step, ⟲ Back to live. A deal's steps = its own events, its lead's (scan, valuation, Portfolio manager), its messages', the guard check just before each Reader step and the Risk agent review right after. A suggestion's steps = its 7C trail. JSON: `/workflow/replay.json?deal=ID`.
+- **Dashboard:** the "Agent workflow · live" box is the same graph, small, with a one-line status ("● Live · working: Closer, Message channel · ⚠ attack caught"). Click it → the Workflow page.
+- `workflow_graph.META_AGENTS` (`workflow`, `demo`, `vectors`) are log names that aren't one node: not drawn, no "unmapped" warning. `trust` now belongs to the "You (approvals)" node.
+- **Demo tip:** open the Workflow page on the projector before scene 1:30; it starts from "now" (old events aren't replayed live). To show a past deal again, use Follow one.
+
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 474 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 490 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

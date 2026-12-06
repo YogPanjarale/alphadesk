@@ -53,6 +53,13 @@ LANES = {
 
 STATUS_WORDS = {"built": "Built", "partial": "Partly built", "not_built": "Not built yet"}
 
+# Event.agent names that are about the system, not one node (WP 7D): not drawn, not reported as unmapped.
+META_AGENTS = {
+    "workflow": "a LangGraph run (WP 7A/7C): its path is drawn from the nodes' own events",
+    "demo": "a demo reset (WP 7B)",
+    "vectors": "the vector DB index (WP 6E)",
+}
+
 
 @dataclass(frozen=True)
 class Node:
@@ -138,7 +145,7 @@ NODES: list[Node] = [
          "Be loosened by an agent.", module="Setting 'fund_policy'"),
     Node("human", "You (approvals)", "human", "lane_control", (1060, 340), "4A, 4D",
          "Approves drafts by trust level, approves looser rules, sets Settings, picks Take / Skip on suggestions.",
-         agents=("human", "approvals"), module="Approvals and Settings pages"),
+         agents=("human", "approvals", "trust"), module="Approvals and Settings pages"),
     Node("llm", "LLM gateway", "code", "lane_control", (0, 450), "3D",
          "Every LLM call goes through llm.py: JSON only, retry once, then a safe default (block or pass).",
          "Take an action on its own fallback.", agents=("llm",), probes=(("llm.py", "chat_json"),),
@@ -310,6 +317,8 @@ def event_counts() -> dict[str, int]:
     counts = {n.id: 0 for n in NODES}
     unmapped: dict[str, int] = {}
     for agent, n in db.session.query(Event.agent, func.count(Event.id)).group_by(Event.agent).all():
+        if agent in META_AGENTS:
+            continue
         node_id = node_for_agent(agent)
         if node_id:
             counts[node_id] += n

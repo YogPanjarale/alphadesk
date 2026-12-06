@@ -567,10 +567,34 @@ def workflow():
     The nodes and edges come from alphadesk/workflow_graph.py; the page fetches /workflow/graph.json."""
     from .. import workflow_graph as wg
 
+    from .. import workflow_live
+
     counts = wg.event_counts()
     return render_template("fund/workflow.html", kinds=wg.KINDS, unmapped=counts.pop("_unmapped"),
                            nodes=[dict(wg.node_info(n), event_count=counts[n.id]) for n in wg.NODES],
-                           edge_count=len(wg.EDGES), focus=request.args.get("node"))
+                           edge_count=len(wg.EDGES), focus=request.args.get("node"),
+                           choices=workflow_live.replay_choices(),
+                           replay_deal=request.args.get("deal", type=int),
+                           replay_suggestion=request.args.get("suggestion", type=int))
+
+
+@bp.route("/workflow/state.json")
+def workflow_state_json():
+    """WP 7D: what the live graph shows now (node states, red edges, new rules) and the events since `since`.
+    Polled every 1.5 s by the Workflow page and the dashboard. Read-only."""
+    from .. import workflow_live
+
+    return jsonify(workflow_live.state(since=request.args.get("since", 0, type=int)))
+
+
+@bp.route("/workflow/replay.json")
+def workflow_replay_json():
+    """WP 7D: "follow one deal" (?deal=ID) or one suggestion (?suggestion=ID), step by step."""
+    from .. import workflow_live
+
+    data = workflow_live.replay(deal_id=request.args.get("deal", type=int),
+                                suggestion_id=request.args.get("suggestion", type=int))
+    return jsonify(data) if data is not None else (jsonify({"error": "not found"}), 404)
 
 
 @bp.route("/workflow/graph.json")

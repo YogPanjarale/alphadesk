@@ -8,8 +8,24 @@
 
 <div class="grid grid-cols-3 gap-4">
   <section class="col-span-2">
-    <h2 class="font-semibold mb-2">Agent workflow · live</h2>
-    {{ todo("4G + 7D", "Compact live node graph; click to open the full Workflow page") }}
+    <div class="flex items-baseline justify-between mb-2">
+      <h2 class="font-semibold">Agent workflow · live</h2>
+      <a href="{{ url_for('fund.workflow') }}" class="text-xs text-blue-700 underline">Open the Workflow page →</a>
+    </div>
+    {# WP 7D: the same graph, small, lit by static/workflow_live.js. A click opens the full page. #}
+    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+      <div id="workflow-compact" class="h-72" role="img"
+           aria-label="Live workflow graph; the line below says which agent is working"></div>
+      <p id="workflow-compact-status" class="border-t px-3 py-1.5 text-xs text-slate-600 truncate" role="status" aria-live="polite">● Live: connecting…</p>
+    </div>
+    <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+    <script src="{{ url_for('static', filename='workflow_live.js') }}"></script>
+    <script>
+      AlphadeskLive.mountCompact(document.getElementById("workflow-compact"), {
+        graphUrl: "{{ url_for('fund.workflow_graph_json') }}", stateUrl: "{{ url_for('fund.workflow_state_json') }}",
+        replayUrl: "{{ url_for('fund.workflow_replay_json') }}", pageUrl: "{{ url_for('fund.workflow') }}",
+        status: document.getElementById("workflow-compact-status"), stepMs: 350});
+    </script>
   </section>
   <section>
     <h2 class="font-semibold mb-2">Top leads today</h2>
