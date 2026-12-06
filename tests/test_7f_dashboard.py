@@ -107,7 +107,7 @@ def test_the_demo_day_on_the_dashboard(client, monkeypatch):
     assert "Contacted" in deals and "Negotiating" in deals
 
     changes = section(html, "changes")
-    assert "Never pay before viewing" in changes and "⬆ tightened" in changes and "confirm_x_vol 1.0 → 1.25" in changes
+    assert "Never pay before viewing" in changes and "⬆ tightened" in changes and "min_move_pct 0.5 → 4.75" in changes
     assert "secret" not in html.lower()
 
 

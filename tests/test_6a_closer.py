@@ -136,7 +136,8 @@ def test_ghoster_gets_a_follow_up_after_two_simulated_days(app, clock):
     clock(2)
     pipeline.negotiate_tick()
     follow = outgoing(deal)[-1]
-    assert follow.status == "sent" and "following up" in follow.body and amounts(follow.body) == [880]
+    assert follow.status == "sent" and "following up" in follow.body and "still stands" in follow.body
+    assert amounts(follow.body) == []  # WP 10E: a nudge names no amount; the $880 offer stands
     assert Event.query.filter_by(agent="closer", deal_id=deal.id).filter(
         Event.message.like("Follow-up%")).count() == 1
     pipeline.negotiate_tick()

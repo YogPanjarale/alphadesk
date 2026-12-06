@@ -83,8 +83,10 @@ def test_snapshot_review_tightens_the_crude_oil_rule(app, clock):
     old, current = rule("crude oil", "news_event")
     assert current is new and old.id == oil.id
     assert (old.version, old.active, new.version, new.active) == (1, False, 2, True)
-    assert old.threshold["confirm_x_vol"] == 1.0  # never edited in place
-    assert new.threshold == {**old.threshold, "confirm_x_vol": 1.25}
+    assert old.threshold["min_move_pct"] == 0.5  # never edited in place
+    # WP 10E: sized from the losing signal (+4.6%, 5.0x the typical move): confirm_x_vol can't go above 3.0,
+    # so the smallest min_move_pct on its 0.25 grid above 4.6
+    assert new.threshold == {**old.threshold, "min_move_pct": 4.75}
     assert new.results_so_far == {"wins": 0, "losses": 0, "pnl": 0.0, "trades": 0}
     assert "BUY crude oil was stopped out at sim day 2 (-273.15 USD)" in new.reason
     assert "1 closed simulated trade under v1: 0 won, 1 lost, P&L -273.15 USD" in new.reason
@@ -95,7 +97,8 @@ def test_snapshot_review_tightens_the_crude_oil_rule(app, clock):
     [change] = analyst_events("change")
     d = change.data
     assert (d["criterion_id"], d["new_criterion_id"], d["action"], d["source"]) == (old.id, new.id, "tighten", "mock")
-    assert (d["old"], d["new"]) == ({"confirm_x_vol": 1.0}, {"confirm_x_vol": 1.25})
+    assert (d["old"], d["new"]) == ({"min_move_pct": 0.5}, {"min_move_pct": 4.75})
+    assert d["evidence"]["losing_signals"][0]["confirm_x_vol"] == 5.0
     assert d["reason"] == new.reason and d["evidence"]["pnl"] == -273.15
     assert d["by_asset_side"] == [{"asset": "crude oil", "side": "buy", "trades": 1, "wins": 0, "losses": 1,
                                    "flat": 0, "pnl": -273.15}]
@@ -115,14 +118,14 @@ def test_no_closed_trades_means_no_review(app, clock, monkeypatch):
 def test_the_watcher_uses_the_new_version(app, clock):
     snapshot_run(clock)
     new = review_playbook()[0]
-    # +1.13% on 5 Dec with the OPEC headlines: 1.23x the typical move. v1 (1.0x) would fire, v2 (1.25x) doesn't.
+    # +1.13% on 5 Dec with the OPEC headlines: v1 (0.5%) would fire, v2 (4.75%, WP 10E) doesn't.
     point = PricePoint(asset="crude oil", date=date(2026, 12, 5), price=79.6, source="test", interval="daily")
     db.session.add(point)
     db.session.commit()
     assert [s.asset for s in scan_markets()] == []
-    assert any("needs +1.15%" in e.message for e in Event.query.filter_by(agent="market_watcher"))
-    # +1.51% (1.64x): v2 fires, and the suggestion is credited to the new version
-    point.price = 79.9
+    assert any("needs +4.75%" in e.message for e in Event.query.filter_by(agent="market_watcher"))
+    # +5.07%: v2 fires, and the suggestion is credited to the new version
+    point.price = 82.7
     db.session.commit()
     [s] = scan_markets()
     assert (s.asset, s.side, s.criterion_id) == ("crude oil", "buy", new.id)
@@ -180,7 +183,7 @@ def test_python_sets_the_number_and_one_change_per_rule(app, clock, monkeypatch)
         {"criterion_id": oil.id, "action": "tighten", "key": "confirm_x_vol", "reason": "And a second change."},
     ])
     [new] = review_playbook()
-    assert new.threshold["min_move_pct"] == 0.75  # 0.5 + one step, the LLM's "value" is ignored
+    assert new.threshold["min_move_pct"] == 4.75  # sized by Python from the losing signal (WP 10E); the LLM's "value" is ignored
     assert new.threshold["confirm_x_vol"] == 1.0
     assert "only one change per rule" in analyst_events("rejected")[0].message
 
@@ -242,7 +245,7 @@ def test_markets_page_shows_the_change_log(app, clock):
     page = client.get(resp.headers["Location"]).get_data(as_text=True)
     assert "Playbook reviewed: 1 change" in page
     assert "Playbook change log" in page and "⬆ Tightened" in page and "🧪 mock" in page
-    assert "confirm_x_vol: 1.0 → 1.25" in page and "v1 → " in page
+    assert "min_move_pct: 0.5 → 4.75" in page and "v1 → " in page
     assert "was stopped out at sim day 2" in page and "simulated replay" in page
     assert "Simulated results v1:" in page and "Earlier versions" in page and "✎ Changed 1×" in page
 

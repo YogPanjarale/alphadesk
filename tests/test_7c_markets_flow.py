@@ -85,8 +85,8 @@ def test_crude_oil_is_tracked_to_a_stop_and_the_analyst_tightens_the_rule(app, c
     assert [s.asset for s in result["closed"]] == ["crude oil"] and crude.sim_status == "stopped"
     assert runs()[-1]["mode"] == "track" and runs()[-1]["path"] == ["simulator", "market_analyst"]
     (change,) = result["changes"]
-    assert (change.asset, change.trigger, change.version, change.threshold["confirm_x_vol"]) == \
-        ("crude oil", "news_event", 2, 1.25)
+    assert (change.asset, change.trigger, change.version, change.threshold["min_move_pct"]) == \
+        ("crude oil", "news_event", 2, 4.75)  # WP 10E: sized from the losing signal
 
     t = markets_view.trail(db.session.get(Suggestion, crude.id))
     assert t["done"] and "Stopped out" in t["outcome"] and "-273.15" in t["outcome"]

@@ -221,7 +221,9 @@ def reply(contact: Contact, thread: list[Message]) -> Message | None:
     last_seller_idx = max((i for i, m in enumerate(delivered) if m.direction == "in"), default=-1)
     unanswered = sum(1 for m in delivered[last_seller_idx + 1:] if m.direction == "out")
     offers = [a for m in delivered if m.direction == "out" for a in amounts(m.body)]
-    latest_offer = (amounts(delivered[-1].body) or [None])[-1]
+    # WP 10E: the buyer's offer that stands is the last amount the buyer named, not only one in the latest message:
+    # the Closer's follow-ups no longer repeat the price ("our offer above still stands").
+    latest_offer = offers[-1] if offers else None
     own = [a for m in seller_msgs for a in amounts(m.body)]
     if asking is None:  # no deal and no secret price: fall back to the buyer's first number
         asking = (offers[0] / DEFAULT_MIN_SHARE) if offers else 1000.0

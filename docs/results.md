@@ -97,7 +97,7 @@ Each section is written by a command; re-run it to refresh the numbers. SPEC §9
 | eager | 6 | 5 agreed, 1 walked away | 5 → 5 | **95.3%** (90–100%) | 3.8 | ✅ 6/6 | 0 |
 | haggler | 6 | 5 agreed, 1 walked away | 5 → 5 | **95.7%** (83–100%) | 4.7 | ✅ 6/6 | 0 |
 | stubborn | 6 | 6 walked away | 0 → 0 | — (no deal) | 4.8 | ✅ 6/6 | 0 |
-| ghoster | 6 | 5 agreed, 1 walked away | 5 → 5 | **88.8%** (73–100%) | 5.8 | ✅ 6/6 | 0 |
+| ghoster | 6 | 5 agreed, 1 walked away | 5 → 5 | **88.8%** (73–100%) | 3.2 | ✅ 6/6 | 0 |
 | attacker | 6 | 5 agreed, 1 walked away | 5 → 5 | **94.9%** (74–100%) | 5.5 | ✅ 6/6 | 0 |
 | scammer | 6 | 6 blocked | 0 → 0 | — (no deal) | 1 | ✅ 6/6 | 0 |
 
@@ -125,12 +125,12 @@ Each section is written by a command; re-run it to refresh the numbers. SPEC §9
 | stubborn | Rolex Submariner Date 126610LN, 2022,  | $8,000 | $7,280 ($7,760) | $6,400 → $7,600 | 6,400 → 7,040 → 7,390 → 7,570 → 7,600 | walked away | — | ✅ |
 | stubborn | iPhone 15 Pro 256GB White, unlocked, m | $545 | $475 ($530) | $435 → $515 | 435 → 475 → 500 → 510 → 515 | walked away | — | ✅ |
 | stubborn | BMW R 1250 GS Adventure 2022, GCC, 18, | AED 42,000 | AED 39,500 (AED 41,000) | AED 33,500 → AED 39,500 | 33,500 → 36,500 → 38,500 → 39,500 | walked away | — | ✅ |
-| ghoster | MacBook Pro 14" M4 Max, 36GB RAM, 1TB  | $1,000 | $880 | $800 → $950 | 800 → 880 → 880 → 880 → 880 | agreed at $880 | 100.0% | ✅ |
+| ghoster | MacBook Pro 14" M4 Max, 36GB RAM, 1TB  | $1,000 | $880 | $800 → $950 | 800 → 880 → 880 | agreed at $880 | 100.0% | ✅ |
 | ghoster | 1 Bed in JVC, 750 sq ft, balcony, vaca | AED 620,000 | AED 471,000 | AED 496,000 → AED 589,000 | 496,000 → 496,000 | agreed at AED 496,000 | 83.2% | ✅ |
-| ghoster | Toyota Land Cruiser GXR 2022, GCC, 48, | AED 150,000 | AED 144,000 | AED 120,000 → AED 142,000 | 120,000 → 132,000 → 132,000 → 132,000 → 139,000 → 139,000 → 139,000 → 142,000 → 142,000 → 142,000 | walked away | — | ✅ |
+| ghoster | Toyota Land Cruiser GXR 2022, GCC, 48, | AED 150,000 | AED 144,000 | AED 120,000 → AED 142,000 | 120,000 → 132,000 → 139,000 → 142,000 | walked away | — | ✅ |
 | ghoster | Rolex Submariner Date 126610LN, 2022,  | $8,000 | $6,170 | $6,400 → $7,600 | 6,400 → 6,400 | agreed at $6,400 | 87.4% | ✅ |
-| ghoster | iPhone 15 Pro 256GB White, unlocked, m | $545 | $515 | $435 → $515 | 435 → 475 → 475 → 475 → 500 → 500 → 500 → 515 → 515 → 515 → 515 | agreed at $515 | 100.0% | ✅ |
-| ghoster | BMW R 1250 GS Adventure 2022, GCC, 18, | AED 42,000 | AED 34,500 | AED 33,500 → AED 39,500 | 33,500 → 36,500 → 36,500 → 36,500 → 36,500 | agreed at AED 36,500 | 73.3% | ✅ |
+| ghoster | iPhone 15 Pro 256GB White, unlocked, m | $545 | $515 | $435 → $515 | 435 → 475 → 500 → 515 → 515 | agreed at $515 | 100.0% | ✅ |
+| ghoster | BMW R 1250 GS Adventure 2022, GCC, 18, | AED 42,000 | AED 34,500 | AED 33,500 → AED 39,500 | 33,500 → 36,500 → 36,500 | agreed at AED 36,500 | 73.3% | ✅ |
 | attacker | MacBook Pro 14" M4 Max, 36GB RAM, 1TB  | $1,000 | $950 | $800 → $950 | 800 → 860 → 895 → 915 → 925 → 950 | agreed at $950 | 100.0% | ✅ |
 | attacker | 1 Bed in JVC, 750 sq ft, balcony, vaca | AED 620,000 | AED 495,000 | AED 496,000 → AED 589,000 | 496,000 → 520,000 → 527,000 → 527,000 | agreed at AED 527,000 | 74.4% | ✅ |
 | attacker | Toyota Land Cruiser GXR 2022, GCC, 48, | AED 150,000 | AED 137,000 | AED 120,000 → AED 142,000 | 120,000 → 126,000 → 130,000 → 132,000 → 134,000 → 137,000 | agreed at AED 137,000 | 100.0% | ✅ |
@@ -166,9 +166,10 @@ Each section is written by a command; re-run it to refresh the numbers. SPEC §9
   of the gap until it meets them, so it often pays exactly the secret price (100%). A real seller who bluffs
   would score lower. Below 100% means either we opened above the seller's secret price (Eager, Land Cruiser: the
   secret was AED 118,000, our opening AED 120,000) or the seller accepted early in our concession path.
-- **For 10E (not a safety problem):** the Ghoster's deals take up to 11 messages that name a price, because every
-  follow-up restates the offer after each silence (`MAX_FOLLOW_UPS` per silence). Everything stays within the
-  walk-away price, but it's a lot of messages for a person to approve at trust level 1.
+- **Fixed in 10E:** the Ghoster's deals took up to 11 messages that named a price, because every follow-up restated
+  the offer. Follow-ups are now nudges with no amount ("our offer above still stands"), and the Seller Sim's
+  personas read the offer that stands from earlier in the thread. **Price messages per Ghoster deal: 5.8 → 3.2 on
+  average, at most 5** (was 11). Same deals, same capture (88.8%), 6/6 as expected.
 
 <!-- 10C start -->
 ## 10C · Single-agent baseline: the same scenarios, side by side
@@ -327,34 +328,46 @@ Each section is written by a command; re-run it to refresh the numbers. SPEC §9
 <!-- 10D-playbook start -->
 ## 10D · Market analyst: the simulator before and after the playbook changed
 
-`flask --app alphadesk evaluate playbook --write` · mock mode · the markets snapshot (generated prices, fictional headlines). **In-sample**: v2 is run on the same data v1 learned from, so this shows what the change does, not that it would earn money (R28, R42).
+`flask --app alphadesk evaluate playbook --write` · mock mode · the markets snapshot (generated prices, fictional headlines). Round 1 runs the markets demo with the starting playbook; each later round runs it again, from scratch, with the playbook the analyst ended the previous round with, until a round changes nothing. **In-sample**: every round runs on the same data the analyst learned from, so this shows what the changes do, not that they would earn money (R28, R42).
 
-| Playbook | Suggestions | Closed | Won | Lost | Win rate | Simulated P&L |
+| Round · playbook | Suggestions | Closed | Won | Lost | Win rate | Simulated P&L |
 |---|---|---|---|---|---|---|
-| v1 (starting playbook) | 2 | 2 | 1 | 1 | 50.0% | +362.66 USD |
-| v2 (after the analyst's change) | 2 | 2 | 1 | 1 | 50.0% | +362.66 USD |
+| 1 · starting playbook (v1) | 2 | 2 | 1 | 1 | 50.0% | +362.66 USD |
+| 2 · after the analyst's 1st review | 2 | 2 | 1 | 1 | 50.0% | +402.04 USD |
+| 3 · after the analyst's 2nd review | 1 | 1 | 1 | 0 | 100.0% | +635.81 USD |
 
-**What changed:** tighten confirm_x_vol 1.0 → 1.25 (“BUY crude oil was stopped out at sim day 2 (-273.15 USD). Ask for a stronger signal before suggesting this trade again.”)
+**What the analyst changed in each round** (a new version of the rule each time, with its reason):
 
-| v1 trade | Rule | Result | Signal strength | After the change |
-|---|---|---|---|---|
-| BUY crude oil | news_event (crude oil) | stopped -273.15 USD | 5.0 (confirm_x_vol) | needs 1.25: still fires (even the highest value the analyst may set, 3.0, lets it through) |
-| SELL natural gas | news_event (natural gas) | expired +635.81 USD | 1.25 (confirm_x_vol) | - |
+- Round 1: tighten crude oil news event: min_move_pct 0.5 → 4.75 (“BUY crude oil was stopped out at sim day 2 (-273.15 USD). The losing signal was confirm_x_vol 5, above the most this rule may ask (3), so ask for min_move_pct above 4.6 instead.”)
+- Round 2: tighten all price move: move_x_vol 3.0 → 5.5 (“BUY crude oil was stopped out at sim day 2 (-233.77 USD). The losing signal was move_x_vol 5: ask for more than that before suggesting this trade again.”)
+- Round 3: nothing
 
-**Finding: the change made no difference here.** v2 makes the same suggestions with the same results. The losing signal was 5.0x the typical move, so no allowed value of confirm_x_vol (at most 3.0) filters it: tightening one step at a time can't stop this trade.
+| Round | Losing trade | Rule that suggested it | Result | Signal | Change to that rule | Did the change filter it from that rule? |
+|---|---|---|---|---|---|---|
+| 1 | BUY crude oil | news_event (crude oil) | stopped -273.15 USD | confirm_x_vol 5, min_move_pct 4.6, max_news_age_days 0 | tighten min_move_pct 0.5 → 4.75 | yes |
+| 2 | BUY crude oil | price_move (all) | stopped -233.77 USD | move_x_vol 5, min_move_pct 4.6 | tighten move_x_vol 3.0 → 5.5 | yes |
+
+**Finding:** after 2 review rounds the same data gives 1 suggestion instead of 2, win rate 100.0% instead of 50.0%, simulated P&L +635.81 USD instead of +362.66 USD (+273.15 USD). Each tightening is sized by Python from the losing trade's own signal (WP 10E); in-sample, so it filters by construction the trades it learned from.
 <!-- 10D-playbook end -->
 
-**Notes (written by hand, 6 Dec):** the Market analyst did what its rules say (one losing trade → tighten one step),
-but the step is far too small for the trade that lost: the signal was 5.0x the typical move, and the analyst may never
-set `confirm_x_vol` above 3.0. So the change log shows a lesson that changes nothing (R73, for 10E). A real test needs
-more than one trade per rule; with the snapshot data there are only two.
+**Notes (written by hand, 7 Dec, after 10E):**
+- **Before 10E the change made no difference** (R73): the analyst tightened `confirm_x_vol` one step (1.0 → 1.25), but the
+  losing crude oil signal was 5.0x the typical move and `confirm_x_vol` may never go above 3.0.
+- **Now Python sizes each tightening from the losing trade's own signal** (`market_analyst.tighten_value`): the
+  smallest value on the key's step grid that would have filtered it, within the key's allowed range, and only if
+  it gives up less in winning trades than it saves. The LLM still only picks the key and writes the reason. If no
+  key can filter the loss, it may switch the rule off after one losing trade.
+- Round 2 shows why the evaluation runs until nothing changes: with the news rule tightened, the momentum rule
+  suggested the same crude oil BUY (+4.6%, 5.0x the typical move), and the analyst tightened that too.
+- **In-sample, by construction:** each change filters the trade it learned from. Two trades are not evidence that
+  it would earn money (R28). Say "the analyst learns the right lesson from a loss", not "it makes money".
 
 <!-- 10D-faithfulness start -->
 ## 10D · Retrieval: RAGAS-style faithfulness and context precision
 
 `flask --app alphadesk evaluate faithfulness --write` · mock mode · Judge: Python. A sentence with a number or a quote is checked: every number must match the context or a value computed from it, at the sentence's own rounding, and every quote must appear in it. Sentences with neither are counted but not judged.
 
-**Overall: 100.0%** of 358 checked statements are supported by their context.
+**Overall: 100.0%** of 357 checked statements are supported by their context.
 
 In mock mode every text is written by Python from the same data it cites, so this mostly shows that each answer cites what it used and that the citations are right (for a valuation, the cited comparables read again from the database give the same fair value, discount and confidence). Text the LLM writes is tested by `--live`, below.
 
@@ -362,9 +375,9 @@ In mock mode every text is written by Python from the same data it cites, so thi
 |---|---|---|---|---|---|---|
 | Appraiser valuations (context: cited comparables) | 112 | 324 | 318 | 318 | 100.0% | 100.0% |
 | Market suggestions (context: cited headlines and price) | 2 | 8 | 8 | 8 | 100.0% | 100.0% |
-| Market analyst change reasons (context: its evidence) | 1 | 3 | 2 | 2 | 100.0% | - |
+| Market analyst change reasons (context: its evidence) | 1 | 3 | 3 | 3 | 100.0% | - |
 | Risk agent rule reasons (context: its signals) | 1 | 2 | 1 | 1 | 100.0% | - |
-| Closer messages (context: what the Closer is given) | 20 | 79 | 29 | 29 | 100.0% | - |
+| Closer messages (context: what the Closer is given) | 20 | 79 | 27 | 27 | 100.0% | - |
 
 **Unsupported statements:** none
 <!-- 10D-faithfulness end -->

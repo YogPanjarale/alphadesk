@@ -49,15 +49,19 @@ def test_faithfulness_in_mock_mode():
 
 
 def test_playbook_before_and_after():
+    """WP 10E: each tightening is sized from the losing signal, so the change now filters the trade it learned from."""
     res = eval10d.playbook_before_after()
+    rounds = res["rounds"]
     b, a = res["before"], res["after"]
     assert b["totals"]["suggestions"] == 2 and b["totals"]["losses"] == 1
     change = b["changes"][0]
-    assert (change["action"], change["key"], change["old"], change["new"]) == ("tighten", "confirm_x_vol", 1.0, 1.25)
-    assert a["playbook"][("crude oil", "news_event")]["threshold"]["confirm_x_vol"] >= 1.25
-    crude = next(t for t in b["trades"] if t["asset"] == "crude oil")
-    assert crude["signal"] > crude["max_allowed"] and not crude["any_tightening_could"]  # the 10D finding
-    assert "made no difference" in eval10d.markdown_playbook(res)
+    assert (change["action"], change["key"], change["old"], change["new"]) == ("tighten", "min_move_pct", 0.5, 4.75)
+    for r in rounds[:-1]:  # every losing trade was filtered by the change made to its own rule
+        assert all(t["filtered_by_change"] for t in r["trades"] if t["pnl"] < 0)
+    assert rounds[-1]["changes"] == [] and a["totals"]["losses"] == 0
+    assert a["totals"]["pnl"] > b["totals"]["pnl"]
+    md = eval10d.markdown_playbook(res)
+    assert "made no difference" not in md and "**Finding:**" in md
 
 
 @pytest.fixture(scope="module")
