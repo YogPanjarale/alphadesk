@@ -154,6 +154,7 @@ def deals():
 
 @bp.route("/markets")
 def markets():
+    from .. import simulator
     from ..agents.market_watcher import asset_summary
     from ..config import DEFAULT_SETTINGS
     from ..market_data import recent_news
@@ -165,23 +166,27 @@ def markets():
     return render_template("fund/markets.html", suggestions=suggestions,
                            playbook=Criterion.query.filter_by(active=True).order_by(Criterion.id).all(),
                            summaries=[s for s in (asset_summary(a) for a in watchlist) if s],
-                           news=recent_news(limit=12), checked=request.args.get("checked", type=int))
+                           news=recent_news(limit=12), checked=request.args.get("checked", type=int),
+                           sim=simulator.summary(), updated=request.args.get("updated", type=int))
 
 
 @bp.route("/markets/check", methods=["POST"])
 def check_markets():
     """The "Check markets now" button (WP 3E): apply the playbook to the stored prices and news.
     Fetches data first only when nothing is stored yet (live news is slow: TEAM_NOTES R9)."""
+    from .. import simulator
     from ..market_data import PricePoint
     from ..pipeline import market_watch
 
+    simulator.update_open_positions()  # fresh marks first: the daily loss stop counts them (WP 4E)
     new = market_watch(ingest=PricePoint.query.first() is None)
     return redirect(url_for("fund.markets", checked=len(new)))
 
 
 @bp.route("/suggestions/<int:suggestion_id>/pick", methods=["POST"])
 def pick_suggestion(suggestion_id):
-    """Take or Skip on a suggestion card. Only a label for now: every suggestion is simulated either way (4E)."""
+    """Take or Skip on a suggestion card. Only a label: every suggestion is simulated either way, and the
+    Markets page splits the simulator's P&L by pick (WP 4E)."""
     s = db.session.get(Suggestion, suggestion_id) or abort(404)
     pick = request.form.get("pick")
     if pick not in ("take", "skip"):
@@ -191,6 +196,26 @@ def pick_suggestion(suggestion_id):
                          data={"suggestion_id": s.id, "pick": pick}))
     db.session.commit()
     return redirect(url_for("fund.markets"))
+
+
+@bp.route("/markets/positions")
+def market_positions():
+    """HTMX partial (WP 4E), polled by the Markets page: simulator totals, open and closed trades."""
+    from .. import simulator
+
+    return render_template("fund/_markets_sim.html", sim=simulator.summary())
+
+
+@bp.route("/markets/positions/update", methods=["POST"])
+def update_positions():
+    """The "Update positions now" button (WP 4E): check open trades against target, stop and expiry."""
+    from .. import simulator
+
+    closed = simulator.update_positions()
+    db.session.commit()
+    if request.headers.get("HX-Request"):
+        return render_template("fund/_markets_sim.html", sim=simulator.summary(), updated=len(closed))
+    return redirect(url_for("fund.markets", updated=len(closed)) + "#simulator")
 
 
 @bp.route("/workflow")

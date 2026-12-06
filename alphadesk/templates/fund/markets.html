@@ -42,7 +42,9 @@
         <h3 class="font-semibold">
           <span class="text-xs uppercase rounded px-1.5 py-0.5 mr-1 {{ 'bg-emerald-100 text-emerald-800' if s.side == 'buy' else 'bg-red-100 text-red-800' }}">
             {{ "▲ Buy" if s.side == "buy" else "▼ Sell" }}</span>{{ s.asset|title }}</h3>
-        <span class="text-xs text-slate-500">{{ "%.0f"|format((s.confidence or 0) * 100) }}% confidence · {{ s.sim_status }}</span>
+        <span class="text-xs text-slate-500">{{ "%.0f"|format((s.confidence or 0) * 100) }}% confidence ·
+          <span class="font-medium">{{ sim.status_labels.get(s.sim_status, s.sim_status) }}</span>
+          {%- if s.sim_status in ("target_hit", "stopped", "expired") %} {{ "{:+,.2f}".format(s.pnl or 0) }} USD{% endif %}</span>
       </div>
       <dl class="grid grid-cols-4 gap-2 my-3 text-sm">
         <div><dt class="text-xs text-slate-500">Entry</dt><dd class="font-mono">{{ "{:,}".format(s.entry) }}</dd></div>
@@ -76,6 +78,9 @@
 {% else %}
   <p class="mb-8 text-sm text-slate-500">No suggestions yet.</p>
 {% endif %}
+
+{# ---------- simulator (WP 4E): refreshed every 5 s by HTMX ---------- #}
+{% include "fund/_markets_sim.html" %}
 
 <div class="grid md:grid-cols-2 gap-6">
   {# ---------- playbook ---------- #}
@@ -112,5 +117,5 @@
   </section>
 </div>
 
-<div class="mt-6">{{ todo("4E + 6C", "Simulator P&L for each suggestion, and the Market analyst's playbook change log") }}</div>
+<div class="mt-6">{{ todo("6C", "The Market analyst's playbook change log") }}</div>
 {% endblock %}

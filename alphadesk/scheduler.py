@@ -5,6 +5,7 @@ The daily market review (WP 6C) can add its job here with `add_job`.
 The scheduler starts on the web server's first request, so tests, `flask init-db` and other CLI commands
 never start it. Turn it off with ALPHADESK_SCHEDULER=0 in .env. It is never started when TESTING is on.
 The demo clock (SPEC §2, 30 s per simulated day) is not applied here: the scan runs on real time.
+The simulator (WP 4E) checks open positions every SIM_JOB_SECONDS; it applies the demo clock itself.
 """
 import os
 import re
@@ -12,10 +13,13 @@ import threading
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 DEFAULT_TIME = (7, 0)
 SCAN_JOB_ID = "morning_scan"
 MARKET_JOB_ID = "market_watch"
+SIM_JOB_ID = "simulator_update"
+SIM_JOB_SECONDS = 10  # a third of a simulated day on the 30 s demo clock
 
 _lock = threading.Lock()
 _scheduler: BackgroundScheduler | None = None
@@ -46,6 +50,14 @@ def market_job(app) -> int:
         return len(market_watch())
 
 
+def sim_job(app) -> None:
+    """The simulator (WP 4E): close open positions that hit target, stop or expiry; refresh the rest."""
+    from .simulator import update_open_positions
+
+    with app.app_context():
+        update_open_positions()
+
+
 def _schedule_text(app) -> str | None:
     from .models import Setting, db
 
@@ -71,6 +83,8 @@ def start(app) -> BackgroundScheduler | None:
                           replace_existing=True, coalesce=True, misfire_grace_time=3600)
         scheduler.add_job(market_job, CronTrigger(hour=hour, minute=minute), args=[app], id=MARKET_JOB_ID,
                           replace_existing=True, coalesce=True, misfire_grace_time=3600)
+        scheduler.add_job(sim_job, IntervalTrigger(seconds=SIM_JOB_SECONDS), args=[app], id=SIM_JOB_ID,
+                          replace_existing=True, coalesce=True, max_instances=1)
         scheduler.start()
         _scheduler = scheduler
         app.logger.info("Scheduler started: morning scan daily at %02d:%02d", hour, minute)

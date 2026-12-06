@@ -254,8 +254,8 @@ def scan_markets() -> list[Suggestion]:
             continue
         best = max(signals, key=lambda sig: sig[2])
         criterion, side, confidence, reason, citations = best
-        if Suggestion.query.filter_by(asset=asset, side=side, entry=s["price"], sim_status="open").first():
-            continue  # already suggested on this price point
+        if Suggestion.query.filter_by(asset=asset, side=side, entry=s["price"]).first():
+            continue  # already suggested on this price point (open or already closed by the simulator, 4E)
         for other in signals:
             if other is not best:
                 citations = citations + [cit for cit in other[4] if cit not in citations]
