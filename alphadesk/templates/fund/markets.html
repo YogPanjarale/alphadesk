@@ -1,5 +1,5 @@
 {% extends "fund/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
 <div class="flex items-start justify-between gap-4">
   {{ page_title("Markets", "Suggestions from the Market watcher, tracked in the simulator. No real trades.") }}
@@ -83,22 +83,8 @@
 {% include "fund/_markets_sim.html" %}
 
 <div class="grid md:grid-cols-2 gap-6">
-  {# ---------- playbook ---------- #}
-  <section class="bg-white rounded-xl shadow-sm p-4">
-    <h2 class="font-semibold mb-1">Playbook</h2>
-    <p class="text-xs text-slate-500 mb-3">What counts as an opportunity. Hand-written to start (data/playbook.json); the Market analyst (6C) will change it.</p>
-    <ul class="divide-y text-sm">
-      {% for c in playbook %}
-        <li class="py-2">
-          <p><span class="font-mono text-xs bg-slate-100 rounded px-1">#{{ c.id }} v{{ c.version }}</span>
-            <span class="font-medium capitalize">{{ c.asset }}</span> · {{ c.trigger|replace("_", " ") }}</p>
-          <p class="text-xs text-slate-500 mt-0.5">{{ c.reason }}</p>
-        </li>
-      {% else %}
-        <li class="py-2 text-slate-500">No criteria yet: run <code>flask --app alphadesk init-db</code> or Check markets now.</li>
-      {% endfor %}
-    </ul>
-  </section>
+  {# ---------- playbook (WP 3E; versions, results and review: WP 6C) ---------- #}
+  {% include "fund/_markets_playbook.html" %}
 
   {# ---------- headlines ---------- #}
   <section class="bg-white rounded-xl shadow-sm p-4">
@@ -117,5 +103,6 @@
   </section>
 </div>
 
-<div class="mt-6">{{ todo("6C", "The Market analyst's playbook change log") }}</div>
+{# ---------- playbook change log (WP 6C) ---------- #}
+<div class="mt-6">{% include "fund/_markets_playbook_log.html" %}</div>
 {% endblock %}
