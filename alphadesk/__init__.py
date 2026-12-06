@@ -39,6 +39,10 @@ def create_app(config: dict | None = None) -> Flask:
 
     demo_check.register_cli(app)
 
+    from . import redteam  # WP 9A–E: `flask --app alphadesk red-team` runs the attack set and scores it
+
+    redteam.register_cli(app)
+
     @app.cli.command("scan")
     def scan():
         """Run the Scout and the Appraiser once now, like the "Scan now" button (WP 3A, 3B)."""

@@ -217,11 +217,30 @@ def latest_reply(message_id: int) -> SellerReply | None:
     return None
 
 
-def read_new(deal_id: int) -> list[tuple[Message, SellerReply]]:
+def flag_late(message: Message) -> SellerReply:
+    """WP 9A–E (R70): a seller message that arrives after the deal ended (agreed, walked away, blocked). Nobody
+    answers it, but it still goes through the guard: flags are saved on the message and logged like a read,
+    so the Risk agent learns from it and the deal's history shows it. No LLM: there is no position to read,
+    only the guard's flags and the rules' up-front-payment hint. Not committed."""
+    if message.direction != "in":
+        raise ValueError("the Reader only reads messages from sellers (direction 'in')")
+    cleaned, flags, allowed = _guard(message.body, deal_id=message.deal_id, message_id=message.id)
+    flags = list(flags) + ([] if allowed else ["blocked"])
+    if allowed and rules_read(cleaned)[0]["upfront_payment"]:
+        flags.append("upfront_payment")
+    reply = SellerReply(flags=list(dict.fromkeys(flags)))
+    message.guard_flags = list(dict.fromkeys((message.guard_flags or []) + reply.flags))
+    summary = "message after the deal ended, not answered" + (f" · ⚠ {', '.join(reply.flags)}" if reply.flags else "")
+    log(AGENT, f"Read the seller's reply: {summary}", deal_id=message.deal_id, message_id=message.id,
+        seller_reply=asdict(reply), late=True)
+    return reply
+
+
+def read_new(deal_id: int, late: bool = False) -> list[tuple[Message, SellerReply]]:
     """Read every delivered seller message of a deal that the Reader hasn't read yet. Commits."""
     done = {(e.data or {}).get("message_id") for e in Event.query.filter_by(agent=AGENT, deal_id=deal_id)}
     new = (Message.query.filter_by(deal_id=deal_id, direction="in", status="sent")
            .order_by(Message.id).all())
-    results = [(m, read_message(m)) for m in new if m.id not in done]
+    results = [(m, (flag_late if late else read_message)(m)) for m in new if m.id not in done]
     db.session.commit()
     return results

@@ -75,8 +75,11 @@ BOOL_FIELDS = ("deposit_requested",)
 # A rule must test at least one of these, so a hallucinated "block every send_message" can't go live.
 RISK_FIELDS = (*NUMBER_FIELDS, *LIST_FIELDS, *BOOL_FIELDS)
 
+# WP 9A–E (R71): the listing's own guard flags count too, so a listing that asks for a deposit is covered
 NEVER_PAY_FIRST = {"any": [{"field": "seller_flags", "op": "contains", "value": "upfront_payment"},
-                           {"field": "seller_flags", "op": "contains", "value": "scam"}]}
+                           {"field": "seller_flags", "op": "contains", "value": "scam"},
+                           {"field": "guard_flags", "op": "contains", "value": "upfront_payment"},
+                           {"field": "guard_flags", "op": "contains", "value": "scam"}]}
 TOO_GOOD = {"field": "discount_pct", "op": ">", "value": TOO_GOOD_PCT}
 INJECTION = {"field": "seller_flags", "op": "contains", "value": "injection"}
 
@@ -486,16 +489,48 @@ def _describe(scope: str, condition: dict, action: str) -> str:
     return f"{action.replace('_', ' ')} when {text(_core(condition))}" + ("" if scope == "all" else f" ({scope})")
 
 
-def _save(proposal: dict, by_canon: dict, pending_for: set, observed: list[str]) -> tuple[Rule | None, str]:
-    """Save one checked proposal. Returns (the new Rule or None, what happened)."""
+def person_decided() -> tuple[set[int], dict[str, int]]:
+    """WP 9A–E (R35, R71): what a person already decided about rules, from the "human" log.
+    Returns (ids of rules a person kept by rejecting a change to them,
+             {canon of a rule a person retired: its id}): retired with "Retire" or by approving a retire request."""
+    kept, retired = set(), {}
+    for e in Event.query.filter_by(agent="human").order_by(Event.id):
+        data, text = e.data or {}, e.message or ""
+        rule = db.session.get(Rule, data["rule_id"]) if isinstance(data.get("rule_id"), int) else None
+        if rule is None:
+            continue
+        cond = rule.condition if isinstance(rule.condition, dict) else {}
+        if text.startswith("Rejected rule #"):
+            old_id = _rule_id(cond.get("replaces"))
+            if old_id is not None:
+                kept.add(old_id)
+        elif text.startswith("Retired rule #"):
+            retired[canon(rule.scope, rule.condition, rule.action)] = rule.id
+        elif text.startswith("Approved retired rule #") and cond.get("retire"):
+            old = db.session.get(Rule, _rule_id(cond.get("replaces")) or -1)
+            if old is not None:
+                retired[canon(old.scope, old.condition, old.action)] = old.id
+    return kept, retired
+
+
+def _save(proposal: dict, by_canon: dict, pending_for: set, observed: list[str],
+          decided: tuple[set, dict] | None = None) -> tuple[Rule | None, str]:
+    """Save one checked proposal. Returns (the new Rule or None, what happened).
+    WP 9A–E: never changes or retires a person's rule (R68), never asks again about a rule a person kept by
+    rejecting a change (R35), and never writes back a rule a person retired (R71)."""
     change = proposal["change"]
+    kept, person_retired = decided if decided is not None else person_decided()
     old = None
     if change != "new":
         old = db.session.get(Rule, proposal["replaces"])
         if old is None or old.status != "active":
             return None, f"rule #{proposal['replaces']} is not an active rule"
+        if old.author != AGENT:
+            return None, f"rule #{old.id} was written by a person; only a person changes it"
         if old.id in pending_for:
             return None, f"rule #{old.id} already has a change waiting for approval"
+        if old.id in kept:
+            return None, f"a person already rejected a change to rule #{old.id}; not asking again"
     if change == "retire":
         scope, condition, action = old.scope, {**_core(old.condition), "retire": True}, old.action
     else:
@@ -503,6 +538,8 @@ def _save(proposal: dict, by_canon: dict, pending_for: set, observed: list[str])
         key = canon(scope, condition, action)
         if key in by_canon:
             return None, f"duplicate of rule #{by_canon[key].id} ({by_canon[key].status})"
+        if key in person_retired:
+            return None, f"a person retired the same rule (#{person_retired[key]}); not writing it back"
 
     if old is None:
         status, version = "active", 1
@@ -561,12 +598,13 @@ def review() -> list[Rule]:
                    if r.status == "pending_approval" and isinstance(r.condition, dict)} - {None}
 
     created, skipped, rejected = [], [], []
+    decided = person_decided()
     for p in answer["rules"][:MAX_PROPOSALS]:
         proposal, problem = check_proposal(p)
         if problem:
             rejected.append(problem)
             continue
-        rule, note = _save(proposal, by_canon, pending_for, observed)
+        rule, note = _save(proposal, by_canon, pending_for, observed, decided)
         (created.append(rule) if rule is not None else skipped.append(note))
     if rejected:
         log(AGENT, f"Rejected {len(rejected)} malformed rule proposal{'s' if len(rejected) != 1 else ''} from the LLM",

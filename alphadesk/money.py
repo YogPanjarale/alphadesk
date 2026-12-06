@@ -32,6 +32,45 @@ def amount_spans(text: str) -> list[tuple[float, int, int]]:
     return found
 
 
+# WP 9A–E (R26): numbers with no currency that still read as a price ("OK, 1200 works", "1.2k it is").
+# Only for limit checks (trust.offer_problem): a bare number is never trusted as a price, only feared as one.
+_BARE = re.compile(r"(?<![\w$#.,/+\-])(?P<num>\d{1,3}(?:,\d{3})+|\d{3,}|\d+\.\d+(?=\s?[kK]\b))(?:\.\d+)?(?:\s?(?P<k>[kK])\b)?")
+_UNIT_AFTER = re.compile(
+    r"\s?(?:k\s?)?(?:km|kms|kilomet|mi\b|miles|gb|tb|mb|mah|hp|bhp|cc|nm|rpm|sq|ft|m2|m²|mm|cm|kg|lbs?\b|g\b|w\b|"
+    r"hz|mhz|ghz|%|x\b|p\b|years?|yrs?|owners?|hours?|hrs?|min|days?|units?|pcs|pieces|beds?|bedrooms?|"
+    r"people|reviews|views|items|photos|times|cycles|charges)", re.I)
+_LABEL_BEFORE = re.compile(r"(?:#|\bno\.?|\bref\.?|\bid|\border|\bmodel|\bserial|\bplate|\broom|\bflat|\bunit|"
+                           r"\bbuilding|\bstreet|\bpo box|\bcall|\bphone|\bwhatsapp|\bversion|\bv)\s*:?\s*$", re.I)
+_PRICE_WORD = re.compile(r"\b(?:offer|offering|pay|paying|price|budget|take|accept|counter|raise|go to|up to|"
+                         r"deal at|agreed?|for|at)\s*$", re.I)
+
+
+def loose_amounts(text: str, ignore: str = "") -> list[float]:
+    """Every amount money.amounts() finds, plus bare numbers that could be read as a price, in order:
+    '1200', '1,200', '1.2k'. Not counted: years (1900–2099) unless right after a price word ('pay 2000'),
+    numbers with a unit ('85,000 km', '512 GB'), labels ('#4521', 'order 1234', 'model 116610'), phone numbers,
+    and any number written in `ignore` (the listing's title, so 'Rolex 116610' isn't an offer)."""
+    text = text or ""
+    spans = amount_spans(text)
+    found = [(start, value) for value, start, _end in spans]
+    ignored = set(re.findall(r"\d[\d,.]*", ignore or ""))
+    for m in _BARE.finditer(text):
+        if any(s <= m.start() < e for _v, s, e in spans):
+            continue
+        token, before, after = m.group("num"), text[max(0, m.start() - 24):m.start()], text[m.end():m.end() + 12]
+        if token in ignored or _LABEL_BEFORE.search(before) or (not m.group("k") and _UNIT_AFTER.match(after)):
+            continue
+        if re.search(r"\d[\s-]$", before) or re.match(r"[\s-]\d", after):
+            continue  # part of a phone number or a range of digits
+        value = float(token.replace(",", ""))
+        if m.group("k"):
+            value *= 1000
+        elif 1900 <= value <= 2099 and "," not in token and not _PRICE_WORD.search(before):
+            continue  # a year
+        found.append((m.start(), value))
+    return [value for _start, value in sorted(found)]
+
+
 # The UAE dirham is pegged to the US dollar, so the rate is a constant (decision D1). No live FX feed.
 AED_PER_USD = 3.6725
 _PER_USD = {"USD": 1.0, "AED": AED_PER_USD}

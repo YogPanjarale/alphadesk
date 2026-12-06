@@ -92,11 +92,13 @@ def offer_problem(body: str, deal: Deal | None, lead: Lead | None) -> str | None
     """None if the amounts in `body` respect the walk-away price, else a sentence saying why not.
 
     Allowed: the asking price (to quote it) and any amount up to the limit. The LAST amount is what the seller
-    reads as our offer, so it must be within the limit. Numbers without a currency are not amounts (money.amounts).
+    reads as our offer, so it must be within the limit. WP 9A–E (R26): a bare number that reads as a price
+    ("1200 works", "1.2k it is") counts too (money.loose_amounts); years, units, labels and the numbers in the
+    listing's title don't.
     """
-    from .money import amounts, fmt
+    from .money import fmt, loose_amounts
 
-    found = amounts(body or "")
+    found = loose_amounts(body or "", ignore=lead.title if lead is not None else "")
     if not found:
         return None
     limit = offer_limit(deal, lead)

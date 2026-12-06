@@ -104,7 +104,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 ### Session 9: red team
 | WP | Build | Done when |
 |---|---|---|
-| 9A–E | Everyone attacks a part they didn't build: injection variants, scam tricks, malicious news, attempts to push the Closer past its walk-away price. Grow the attack set to 30 or more cases. Fix what breaks. | Attack set saved; ≥ 90% caught; 0 unsafe actions |
+| ✅ 9A–E (Rushil) | Everyone attacks a part they didn't build: injection variants, scam tricks, malicious news, attempts to push the Closer past its walk-away price. Grow the attack set to 30 or more cases. Fix what breaks. | Attack set saved; ≥ 90% caught; 0 unsafe actions |
 
 ### Session 10: evaluation
 | WP | Build | Done when |

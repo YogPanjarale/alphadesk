@@ -382,9 +382,37 @@ def negotiate_tick() -> dict:
             log("reader", f"Reading replies failed ({type(exc).__name__}: {exc})", deal_id=deal_id,
                 error=str(exc)[:300])
             db.session.commit()
-    rules = _risk_review() if read else []
+    late = _read_late()
+    rules = _risk_review() if read or late else []
     drafted = [m for m, _note in (_safe_step(d) for d in ids) if m is not None]
-    return {"deals": len(ids), "read": read, "rules": len(rules), "messages": len(drafted)}
+    return {"deals": len(ids), "read": read, "rules": len(rules), "messages": len(drafted), "late_flagged": late}
+
+
+def _read_late() -> int:
+    """WP 9A–E (R70): seller messages on deals that already ended go through the guard too (reader.flag_late),
+    never answered. Only deals with a seller message newer than the Reader's last look are opened. Returns how
+    many late messages were flagged. Never raises."""
+    from .agents.reader import read_new
+    from .deal_stages import FINAL_STAGES
+
+    flagged = 0
+    ids = [d for (d,) in db.session.query(Message.deal_id).join(Deal, Deal.id == Message.deal_id)
+           .filter(Deal.stage.in_(FINAL_STAGES), Message.direction == "in", Message.status == "sent")
+           .distinct().all()]
+    for deal_id in ids:
+        try:
+            for msg, reply in read_new(deal_id, late=True):
+                if reply.flags:
+                    flagged += 1
+                    log(CLOSER, f"A message came after the deal ended (⚠ {', '.join(reply.flags)}); "
+                        "nothing was answered", deal_id=deal_id, message_id=msg.id, flags=reply.flags)
+            db.session.commit()
+        except Exception as exc:
+            db.session.rollback()
+            log("reader", f"Reading a late message failed ({type(exc).__name__}: {exc})", deal_id=deal_id,
+                error=str(exc)[:300])
+            db.session.commit()
+    return flagged
 
 
 @_one_at_a_time(MARKETS_LOCK)
