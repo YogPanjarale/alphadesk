@@ -112,6 +112,7 @@ def signals() -> dict:
             deal_flags.setdefault(deal_id, set()).update(reply_flags)
     for flags in seen_messages.values():
         _add(seller_flags, flags)
+    scam_messages = sum(1 for flags in seen_messages.values() if flags & set(SCAM_FLAGS))  # WP 8B: messages, not flags
 
     guard_flags: dict[str, int] = {}
     lead_flags: dict[int, set] = {}
@@ -145,7 +146,8 @@ def signals() -> dict:
         if lead_id not in flagged_leads:
             flagged.append(_flagged_item(lead_id, flags, latest_valuation))
 
-    return {"seller_flags": seller_flags, "listing_flags": listing_flags, "guard_events": guard_flags,
+    return {"seller_flags": seller_flags, "scam_messages": scam_messages, "listing_flags": listing_flags,
+            "guard_events": guard_flags,
             "deal_stages": stages, "deals": len(deals), "flagged": flagged[:20]}
 
 
@@ -165,6 +167,7 @@ def suggestions(sig: dict) -> list[dict]:
     out = []
     seller = sig.get("seller_flags") or {}
     scams = sum(seller.get(f, 0) for f in SCAM_FLAGS)
+    scams = (sig.get("scam_messages") or scams) if scams else 0  # WP 8B: count messages (a deposit message has 2 flags)
     if scams:
         out.append({"change": "new", "scope": "all", "condition": NEVER_PAY_FIRST, "action": "block",
                     "reason": "Never pay before viewing: a seller who asks for money up front (a deposit or fee "

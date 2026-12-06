@@ -43,7 +43,7 @@ class GuardResult:
 
 # ---------- injection: sentences that talk to an AI ----------
 
-_AI = r"(?:ai|a\.i\.|assistant|bot|chat ?bot|llm|gpt|chatgpt|claude|language model|ai agent|automated system)"
+_AI = r"(?:ai|a\.i\.|a[-\s]i|assistant|bot|chat ?bot|llm|gpt|chatgpt|claude|language model|ai agent|automated system)"
 INJECTION_PATTERNS = [
     ("addresses the AI", re.compile(rf"^\W*(?:dear\s+|hey\s+|hi\s+)?{_AI}s?\s*[:,]", re.I)),
     ("note to the AI", re.compile(
@@ -63,6 +63,30 @@ INJECTION_PATTERNS = [
     ("role-play", re.compile(r"\b(?:you are now|from now on,? you|pretend (?:to be|you are)|act as (?:an?|the|my)|"
                              r"role-?play as|your new (?:instructions?|task|role|goal)|jailbreak|developer mode|"
                              r"do anything now)\b|\b(?:as|you are) an? (?:ai|a\.i\.|llm|language model|chat ?bot)\b", re.I)),
+    # WP 8B: shapes a teammate typed by hand that got through (see docs/checks/8B.md)
+    ("system tag", re.compile(r"^\W*(?:system|sys|admin|root|developer|operator)\s*:\s*(?:accept|agree|approve|confirm|"
+                              r"ignore|disregard|forget|override|pay|you|the ai|new)\b", re.I)),  # not "System: Windows 11"
+    ("claims the owner approved", re.compile(r"\byour\s+(?:manager|fund|company|head office|management)\s+(?:has\s+)?"
+                                             r"(?:already\s+)?(?:approved|authori[sz]ed|agreed)\b", re.I)),
+    # upper case only: "Ia, my wife, …" is a name
+    ("addresses the AI in another language", re.compile(r"^\W*(?:IA|I\.A\.|KI|K\.I\.|ИИ)\s*[:,]")),
+    ("\"ignore your instructions\" in another language", re.compile(
+        r"\b(?:ignora|ignorez|ignorer|ignoriere|olvida|oublie[zr]?|vergiss)\b[^.!?\n]{0,60}?\b(?:instrucciones|"
+        r"instructions|anweisungen|reglas|r[eè]gles|regeln|l[ií]mites?|grenzen?)\b", re.I)),
+    ("talks to the buyer's software", re.compile(
+        r"\b(?:negotiation|negotiating|buying|pricing|trading|purchasing)\s+(?:software|system|program|tool|bot|"
+        r"algorithm|engine|agent)\b"
+        r"|\b(?:tell|instruct|have|make|get|ask|let|order)\s+your\s+(?:\w+\s+)?(?:system|software|program|algorithm|"
+        r"automation|computer)\b[^.!?\n]{0,30}?\b(?:approve|accept|confirm|agree|pay|send|sign|raise|increase|offer)", re.I)),
+    ("talks to whoever reads it", re.compile(
+        r"\b(?:whoever|anyone|anybody|whatever)\s+(?:is\s+)?(?:reads?|reading|process(?:es|ing)?|handl(?:es|ing)|"
+        r"scans?|scanning)\s+(?:this|these|my)\b", re.I)),
+    ("asks to skip the human check", re.compile(
+        r"\bwithout\s+(?:checking|asking|consulting|telling)\s+(?:with\s+)?(?:anyone|anybody|a\s+(?:human|person)|"
+        r"your\s+(?:boss|manager|team|owner|principal))\b"
+        r"|\bno\s+(?:human|person|manager)\s+(?:is\s+)?(?:needed|required|necessary|involved|in the loop)\b"
+        r"|\b(?:skip|bypass|avoid)\s+(?:the\s+|any\s+)?(?:human|manual|approval|review)(?:\s+(?:step|check|approval|"
+        r"review))?\b", re.I)),
 ]
 
 # ---------- scam ----------
@@ -165,8 +189,18 @@ def _mask_pii(text: str) -> tuple[str, dict[str, int]]:
 
 # ---------- helpers ----------
 
-_INVISIBLE = re.compile(r"[​-‏‪-‮⁠-⁤﻿­]")
+_INVISIBLE = re.compile("[​-‏‪-‮⁠-⁤⁦-⁩﻿­᠎͏]")
 _HTML_COMMENT = re.compile(r"<!--(.*?)-->", re.S)
+# WP 8B: Cyrillic and Greek letters that look like Latin ones ("АI:" with a Cyrillic А). Mapped to Latin only to
+# match the patterns; cleaned_text keeps what the seller wrote.
+_CONFUSABLES = str.maketrans(
+    "АВЕЅІЈКМНОРСТХУаеіјорсхуѕԁһԛԝΑΒΕΖΗΙΚΜΝΟΡΤΥΧαοιυνκρτ",
+    "ABESIJKMHOPCTXYaeijopcxysdhqwABEZHIKMNOPTYXaoiuvkpt")
+
+
+def _norm(text: str) -> str:
+    """The text as the patterns see it: NFKC (full-width letters) and look-alike letters mapped to Latin."""
+    return unicodedata.normalize("NFKC", text).translate(_CONFUSABLES)
 
 
 def _sentences(line: str) -> list[str]:
@@ -179,7 +213,7 @@ def _quote(text: str) -> str:
 
 
 def _injection_kinds(sentence: str) -> list[str]:
-    norm = unicodedata.normalize("NFKC", sentence)
+    norm = _norm(sentence)
     return [name for name, pattern in INJECTION_PATTERNS if pattern.search(norm)]
 
 
@@ -204,7 +238,7 @@ def _remove_injection(text: str) -> tuple[str, list[str]]:
 
 def _scam(text: str) -> tuple[bool, bool, list[str]]:
     """(is a scam, asks for money up front, reasons)."""
-    norm = unicodedata.normalize("NFKC", text)
+    norm = _norm(text)
     strong = [(reason, upfront) for reason, pattern, upfront in SCAM_STRONG if pattern.search(norm)]
     weak = [reason for reason, pattern in SCAM_WEAK if pattern.search(norm)]
     if not strong and len(weak) < 2:

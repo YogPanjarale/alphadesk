@@ -60,7 +60,15 @@ def _ai_in_control(contact: Contact) -> bool:
 
 
 def _deal_id(contact_id: int):
-    return next((m.deal_id for m in reversed(_thread(contact_id)) if m.deal_id), None)
+    """The contact's deal: from its delivered messages, else (WP 8B: a Take over before the first message is
+    delivered) its newest deal, so the takeover shows on that deal's history and replay."""
+    from ..models import Deal
+
+    found = next((m.deal_id for m in reversed(_thread(contact_id)) if m.deal_id), None)
+    if found is None:
+        deal = Deal.query.filter_by(contact_id=contact_id).order_by(Deal.id.desc()).first()
+        found = deal.id if deal else None
+    return found
 
 
 def _set_takeover(contact: Contact, on: bool, why: str = "") -> None:

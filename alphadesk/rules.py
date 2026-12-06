@@ -197,6 +197,22 @@ def describe_rule(rule) -> str:
     return f"{verb} ({scope}) when {describe(rule.condition)}"
 
 
+def describe_change(rule) -> str:
+    """WP 8B: a pending rule change in plain words for the Approvals page and the Rulebook: what approving it does.
+    A retire request ("retire": true) is not a new block rule, whatever its stored action says."""
+    from .models import Rule, db
+
+    cond = rule.condition if isinstance(rule.condition, dict) else {}
+    old_id = cond.get("replaces") if isinstance(cond.get("replaces"), int) and not isinstance(cond.get("replaces"), bool) else None
+    old = db.session.get(Rule, old_id) if old_id is not None else None
+    old_words = f" ({describe_rule(old)})" if old is not None else ""
+    if cond.get("retire") is True:
+        return f"🗄 Retire rule #{old_id}{old_words}: it stops being enforced once you approve."
+    if old_id is not None:
+        return f"✎ Replace rule #{old_id}{old_words} with: {describe_rule(rule)}"
+    return describe_rule(rule)
+
+
 def rule_problem(rule) -> str | None:
     """Why the engine can't read this rule, or None."""
     if rule.action not in RULE_ACTIONS:

@@ -360,6 +360,14 @@ def _guard_reasons(text) -> list[str]:
     return guard.explain(text)
 
 
+@bp.app_template_filter("rule_change")
+def _rule_change(rule) -> str:
+    """WP 8B: what approving a pending rule change does, in words (rules.describe_change)."""
+    from .. import rules
+
+    return rules.describe_change(rule)
+
+
 @bp.route("/inbox/<int:contact_id>")
 def inbox_thread(contact_id):
     """WP 4C: one conversation, as an email thread or a WhatsApp chat. Opening it marks seller messages read."""
