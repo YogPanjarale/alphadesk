@@ -48,7 +48,7 @@ def _contact_rows() -> list[dict]:
 @bp.route("/")
 def contacts():
     return render_template("seller/contacts.html", personas=PERSONAS, channels=CHANNELS,
-                           error=request.args.get("error"))
+                           error=request.args.get("error"), ai_replies=request.args.get("ai_replies", type=int))
 
 
 @bp.route("/contacts/list")
@@ -84,7 +84,7 @@ def thread(contact_id):
     _mark_fund_messages_read(contact_id)
     messages = _thread(contact_id)
     return render_template("seller/thread.html", contact=contact, messages=messages,
-                           reply_subject=_reply_subject(messages))
+                           reply_subject=_reply_subject(messages), ai=request.args.get("ai"))
 
 
 @bp.route("/<int:contact_id>/messages")
@@ -112,6 +112,27 @@ def reply(contact_id):
     if request.headers.get("HX-Request"):
         return render_template("seller/_messages.html", contact=contact, messages=_thread(contact_id))
     return redirect(url_for("seller.thread", contact_id=contact.id))
+
+
+@bp.route("/<int:contact_id>/ai-reply", methods=["POST"])
+def ai_reply(contact_id):
+    """WP 3D: let this contact's AI persona answer the fund's latest message now."""
+    from ..agents.personas import respond
+
+    contact = db.session.get(Contact, contact_id) or abort(404)
+    msg = respond(contact)
+    if request.headers.get("HX-Request"):
+        return render_template("seller/_messages.html", contact=contact, messages=_thread(contact_id))
+    return redirect(url_for("seller.thread", contact_id=contact.id, ai="replied" if msg else "silent"))
+
+
+@bp.route("/ai-reply-all", methods=["POST"])
+def ai_reply_all():
+    """WP 3D: every AI persona with an unanswered fund message replies once (6D makes this automatic)."""
+    from ..agents.personas import respond, waiting_contacts
+
+    sent = sum(respond(c) is not None for c in waiting_contacts())
+    return redirect(url_for("seller.contacts", ai_replies=sent))
 
 
 def _reply_subject(messages: list[Message]) -> str:

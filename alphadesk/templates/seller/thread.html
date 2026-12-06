@@ -41,5 +41,14 @@
   <p class="text-xs text-slate-400">You're answering by hand as the seller. It goes to the fund's inbox through the dummy channel; nothing leaves the app.</p>
 </form>
 
+{% if contact.persona and not contact.human_takeover %}
+  <form method="post" action="{{ url_for('seller.ai_reply', contact_id=contact.id) }}"
+        hx-post="{{ url_for('seller.ai_reply', contact_id=contact.id) }}" hx-target="#messages" class="mt-2 flex items-center gap-3">
+    <button class="border border-emerald-700 text-emerald-800 rounded px-3 py-1.5 text-sm hover:bg-emerald-50">
+      🤖 Let the {{ contact.persona|capitalize }} persona reply</button>
+    {% if ai == "silent" %}<span class="text-xs text-slate-500">The persona chose not to reply (no new message from the fund, or it's ghosting).</span>{% endif %}
+  </form>
+{% endif %}
+
 <div class="mt-6">{{ todo("6D", "Take over button and AI auto-reply toggle") }}</div>
 {% endblock %}

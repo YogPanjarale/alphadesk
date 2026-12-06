@@ -34,6 +34,14 @@ def create_app(config: dict | None = None) -> Flask:
         new = morning_scan()
         print(f"{len(new)} new leads, {sum(lead.urgent for lead in new)} urgent.")
 
+    @app.cli.command("persona-replies")
+    def persona_replies():
+        """Every AI seller persona with an unanswered fund message replies once (WP 3D)."""
+        from .agents.personas import respond, waiting_contacts
+
+        sent = [m for m in (respond(c) for c in waiting_contacts()) if m is not None]
+        print(f"{len(sent)} persona replies sent.")
+
     @app.cli.command("appraise")
     def appraise():
         """Value every lead again, e.g. after new comparables arrived (WP 3B)."""
