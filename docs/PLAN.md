@@ -73,11 +73,11 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 ### Session 6: depth
 | WP | Build | Done when |
 |---|---|---|
-| 6A | **Closer** v2: multiple rounds, counter-offers, walk-away, follow-ups for the Ghoster, memory of the thread | Haggler closes, Stubborn leads to a walk-away, Ghoster gets a follow-up |
-| 6B | Deal stage tracking and the Deals pipeline page | Every deal shows its stage and event history |
-| 6C | **Market analyst**: reviews the simulator results and updates the playbook, with a change log | One playbook change is made with a written reason |
-| 6D | Seller Sim: a "Take over" button per contact and an AI auto-reply toggle | A teammate can take over the Attacker mid-thread |
-| 6E | Vector DB (ChromaDB) for listings, messages and news; search with citations, used by the Appraiser and the Market watcher | Agent outputs cite the ids of their sources |
+| ✅ 6A (Yog) | **Closer** v2: multiple rounds, counter-offers, walk-away, follow-ups for the Ghoster, memory of the thread | Haggler closes, Stubborn leads to a walk-away, Ghoster gets a follow-up |
+| ✅ 6B (Yog) | Deal stage tracking and the Deals pipeline page | Every deal shows its stage and event history |
+| ✅ 6C (Yog) | **Market analyst**: reviews the simulator results and updates the playbook, with a change log | One playbook change is made with a written reason |
+| ✅ 6D (Yog) | Seller Sim: a "Take over" button per contact and an AI auto-reply toggle | A teammate can take over the Attacker mid-thread |
+| ✅ 6E (Yog) | Vector DB (ChromaDB) for listings, messages and news; search with citations, used by the Appraiser and the Market watcher | Agent outputs cite the ids of their sources |
 
 ## Phase 3 · Integrate (sessions 7–8)
 

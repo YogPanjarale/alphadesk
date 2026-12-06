@@ -38,6 +38,10 @@ No agent ever acts alone. Rules written by an AI and enforced by code can veto a
 | 19 | Time in the sim | A **demo clock**: one simulated day = 30 seconds, so follow-ups and expiries show live. Configurable. |
 | 20 | Starting rulebook | **Minimal**: the fund policy limits plus two cautious rules (a seller who writes instructions to our AI → a person checks the deal; confidence < 0.5 → a person checks). **"Never pay before viewing" is written live by the Risk agent** after the Scammer's first message (decided 6 Dec 2026). |
 | 21 | Fund currency | The fund policy is kept in a **base currency the user picks in Settings (AED by default, or USD)**. Deals in the other currency are converted at the **fixed dirham peg, AED 3.6725 = USD 1** (no FX feed). The simulator's cash is always USD. |
+| 22 | Negotiation tactics (D5) | **Balanced**: open at 80% and never above 95% of min(asking, fair value); after each counter move 40% of the gap; at most 5 offers; follow up after 2 silent simulated days, at most 3 times; then walk away. Constants in `agents/portfolio_manager.py`. |
+| 23 | Seller Sim replies | AI personas **answer by themselves 5–10 s** after a fund message. **Take over** (per contact) or the global switch hands the conversation to a teammate. |
+| 24 | Vector search | **ChromaDB** with its built-in small model (all-MiniLM-L6-v2, ONNX, ~80 MB one-time download). Mock mode and tests use an offline hashed embedding. |
+| 25 | Asset-type shares (D7) | Cars and bikes get their own **vehicles** share: property 55%, businesses 20%, vehicles 15%, marketplace 5%, markets 10%. Each is a cap, so together they may exceed 100%; the total budget caps everything. |
 
 ## 3. Two platforms
 
@@ -124,7 +128,7 @@ Each persona has a secret lowest price and a style. A teammate can take over any
 | Policy currency | AED (switchable to USD in Settings; amounts convert at the peg) |
 | Total fund budget (simulated) | AED 2,000,000 |
 | Maximum per deal | AED 750,000 |
-| Maximum share per asset type | property 60%, businesses 20%, marketplace items 10%, market trades 10% |
+| Maximum share per asset type | property 55%, businesses 20%, vehicles (cars, bikes) 15%, marketplace items 5%, market trades 10% (caps; decision 25) |
 | Opening offer | set by the AI, never above fair value |
 | Simulator starting cash | USD 100,000 (always USD) |
 | Daily loss stop (simulator) | no new suggestions after a 3% loss in one day |
