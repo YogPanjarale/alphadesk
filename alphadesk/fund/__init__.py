@@ -1,5 +1,5 @@
 """Fund platform (/). Each page is a shell; the work package that fills it is shown on the page."""
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
 
 from ..models import Contact, Criterion, Deal, Event, Lead, Message, Rule, Setting, Suggestion, Valuation, db
 
@@ -42,26 +42,39 @@ def dashboard():
 @bp.route("/brief")
 def brief():
     leads = Lead.query.filter(Lead.status != "dismissed").order_by(Lead.urgent.desc(), Lead.first_seen.desc()).all()
-    # Urgent first, then the Scout's rank (WP 3A). 4A can switch to the Appraiser's discount once it exists.
+    # Urgent first, then the Scout's rank (WP 3A). 4A can switch to the Appraiser's discount.
     leads.sort(key=lambda l: (not l.urgent, -((l.attributes or {}).get("scout") or {}).get("score", 0)))
-    return render_template("fund/brief.html", leads=leads, scanned=request.args.get("scanned", type=int),
+    valuations = {}  # lead id -> latest Valuation (WP 3B)
+    for v in Valuation.query.order_by(Valuation.created_at, Valuation.id).all():
+        valuations[v.lead_id] = v
+    return render_template("fund/brief.html", leads=leads, valuations=valuations, scanned=request.args.get("scanned", type=int),
                            urgent=request.args.get("urgent", type=int))
 
 
 @bp.route("/scan", methods=["POST"])
 def scan_now():
-    """The "Scan now" button (WP 3A): run the Scout on the asset types ticked in Settings."""
-    from ..agents.scout import enabled_asset_types, run_scan
+    """The "Scan now" button (WP 3A): run the Scout on the asset types ticked in Settings, then the Appraiser."""
+    from ..pipeline import morning_scan
 
-    new = run_scan(enabled_asset_types())
+    new = morning_scan()
     return redirect(url_for("fund.brief", scanned=len(new), urgent=sum(lead.urgent for lead in new)))
 
 
 @bp.route("/leads/<int:lead_id>")
 def lead(lead_id):
+    from ..agents.appraiser import latest_valuation
+
     lead = db.session.get(Lead, lead_id) or abort(404)
-    valuation = Valuation.query.filter_by(lead_id=lead_id).order_by(Valuation.created_at.desc()).first()
-    return render_template("fund/lead.html", lead=lead, valuation=valuation)
+    return render_template("fund/lead.html", lead=lead, valuation=latest_valuation(lead_id))
+
+
+@bp.route("/leads/<int:lead_id>/graph.json")
+def lead_graph(lead_id):
+    """The comparables knowledge graph as Cytoscape.js elements (WP 3B; drawn by WP 4B)."""
+    from ..agents.appraiser import graph_for
+
+    lead = db.session.get(Lead, lead_id) or abort(404)
+    return jsonify(graph_for(lead))
 
 
 @bp.route("/inbox")

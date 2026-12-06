@@ -29,11 +29,11 @@ def parse_schedule(text: str | None) -> tuple[int, int]:
 
 
 def scan_job(app) -> int:
-    """The morning scan, run inside an app context. Returns the number of new leads."""
-    from .agents.scout import enabled_asset_types, run_scan
+    """The morning scan (Scout + Appraiser), run inside an app context. Returns the number of new leads."""
+    from .pipeline import morning_scan
 
     with app.app_context():
-        return len(run_scan(enabled_asset_types()))
+        return len(morning_scan())
 
 
 def _schedule_text(app) -> str | None:

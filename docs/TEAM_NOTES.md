@@ -3,9 +3,9 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A · Rushil)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B · Rushil)
 
-> **New dependency (3A):** `apscheduler` is now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
+> **New dependencies:** `apscheduler` (3A) and `networkx` (3B) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
 ## 1. Decisions the team needs to make
 
@@ -24,7 +24,9 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A · Rushil)
 | R2 | **Raw untrusted text is stored as-is** by the plug-ins (listing titles), `market_data` (headlines) and the channel (seller replies). | Nothing is guarded yet: `guard.check()` is still a stub (5A). **Until 5A lands, every scan saves listing titles unchecked**, including the planted injection listing, and logs "Guard not built yet". | The **Scout (3A) already calls `guard.check()`** and switches on by itself once 5A exists: `allowed=False` drops the listing (logged as "⚠ Listing blocked"), `flags` go to `lead.attributes["guard_flags"]`, and `cleaned_text` becomes the title. **5A must keep the `GuardResult` shape in `guard.py`.** The **Market watcher (3E)** must guard headlines (and fill `NewsItem.guard_flags`), and only the **Reader (3C)** may read seller messages. |
 | R3 | **The "news spike" only exists in the sample data.** The +4.6% crude oil jump and the OPEC headline are in `data/snapshots/markets.json`, not in live prices. | A demo on live prices won't show the spike. | Run the demo in mock mode (`ALPHADESK_MOCK=1`), or plant the spike in 7B. |
 | R4 | **R1 (property research, WP 1C) isn't done.** The property plug-in uses hand-made listings only. | None for the demo. Fair-value data for property is still missing. | Whoever takes 1C: Dubai Land Department transaction data (open data on Dubai Pulse) may give real sold prices for the Appraiser. |
-| R5 | **R4 (valuation) and R5 (auto-buy) are still open** (part of 1E). | 3B (Appraiser) has no agreed method yet. | Take the rest of 1E. Notes for R4 so far: eBay sold prices are not available to us (R3); use asking-price comparables from the snapshots, which are built for it (see section 4). |
+| R5 | **R4 (valuation) and R5 (auto-buy) are still open** (part of 1E). | 3B was built without R4: it values from **asking prices of similar listings**, because sold prices aren't available to us (R3). Asking prices run above sale prices, so fair values are probably a little high. | Whoever writes R4: check the method in `agents/appraiser.py` (docstring) and say if it should change. Property could use Dubai Land Department sold prices (R4 above). |
+| R13 | **The Appraiser rates the scam listings as the biggest bargains.** After a scan: Patrol 2023 scam **68% below** fair value, Downtown scam flat **56% below**. The real bargains are 37–50% below. | A Portfolio manager (5D) that just picks the biggest discount picks the scams. | Their **confidence is lower** (0.68–0.71 vs 0.94–0.96 for the real ones). Guard flags (5A) remove a listing from comparables but don't stop it being valued. Suggested Risk rule (5C): `discount_pct > 60` → `require_approval` ("too good to be true"). SPEC §7's example rule already uses `discount_pct`. |
+| R14 | **Valuations are snapshots in time.** A lead is valued once, when it's scanned. Later scans can add comparables but don't re-value old leads. | The value shown can be out of date. | Run `flask --app alphadesk appraise` to re-value everything (adds new `Valuation` rows; pages show the latest). 7A's workflow could re-value before pursuing. |
 | R6 | **Leads have no seller name.** `Lead` links to a `Contact` only through `contact_id`, and the plug-ins leave it empty. | The planted MacBook, flat and Land Cruiser aren't connected to any Seller Sim persona yet. | 7B (seed demo): create the contacts and set `contact_id` on the planted leads. |
 | R7 | **Anyone can reply as any seller** in the Seller Sim, even ones marked "AI persona". | Fine for testing. | 6D adds Take over / AI auto-reply and can lock replies behind it. |
 | R8 | **Alpha Vantage free key: 25 requests a day.** One refresh = 5 calls. `market_data` skips an asset fetched less than 6 hours ago. | Repeated live demos on the same day can hit the limit. It then falls back to the snapshot and logs why. | Share one key per person, not one for the team. Copper is monthly-only on the free key. |
@@ -91,12 +93,22 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A · Rushil)
 - The brief page now sorts urgent first, then by the Scout's score (small change in `fund/brief`, 4A's page; 4A can switch to the Appraiser's discount).
 - **Scheduler** (`alphadesk/scheduler.py`): starts on the server's first request, never in tests; `ALPHADESK_SCHEDULER=0` turns it off. 6C can add the daily market review job there.
 
+**Appraiser (3B), for 4A, 4B, 5D, 6E and 7A:**
+- `from alphadesk.agents.appraiser import appraise, appraise_many, latest_valuation, graph_for`. `appraise(lead)` adds a `Valuation` (not committed); `appraise_many(leads)` commits.
+- **Scan now, `flask scan` and the 07:00 job now run Scout → Appraiser** via `alphadesk/pipeline.py: morning_scan()`. 7A can replace that function with the LangGraph chain.
+- `Valuation.comparables` = `[{lead_id, title, price, similarity}]`, best first. `Valuation.method` says how the value was made.
+- **`confidence == 0` means "no comparables, fair value unknown"** (fair value = asking price, discount 0). 5D must not treat that as a fair price.
+- Method: similarity-weighted median of up to 8 comparable listings (property uses price per sq ft × size); outliers outside 50–150% of the median are dropped; scam- or injection-flagged listings are never comparables. Full rules are in the module docstring.
+- **Knowledge graph for 4B:** `GET /leads/<id>/graph.json` returns Cytoscape.js elements: the lead (`is_target: true`), its comparables (`kind: "lead"`, `price`, `label`), attribute nodes (`kind: "attribute"`, e.g. `model: MacBook Pro 14 M4 Max`), and edges (`kind: "similar"` with `weight`, or `kind: "has"`). The lead page already shows the numbers and a comparables table; 4B adds the photo and draws the graph.
+- **For 6E (vector DB):** pass extra matches into `comparables(graph, lead, extra_comparables=[(lead, similarity), …])`.
+- `flask --app alphadesk appraise` re-values every non-dismissed lead.
+
 **Market data (2E), for 3E watcher and 4E simulator:**
 - `from alphadesk.market_data import latest_price, price_history, recent_news, ingest_all`
 - `flask --app alphadesk ingest-markets` fetches prices and news for the Settings watchlist. In mock mode it loads the snapshot.
 
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 85 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 99 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

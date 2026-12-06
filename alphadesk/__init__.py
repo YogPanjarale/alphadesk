@@ -28,11 +28,20 @@ def create_app(config: dict | None = None) -> Flask:
 
     @app.cli.command("scan")
     def scan():
-        """Run the Scout once now, like the "Scan now" button (WP 3A)."""
-        from .agents.scout import enabled_asset_types, run_scan
+        """Run the Scout and the Appraiser once now, like the "Scan now" button (WP 3A, 3B)."""
+        from .pipeline import morning_scan
 
-        new = run_scan(enabled_asset_types())
+        new = morning_scan()
         print(f"{len(new)} new leads, {sum(lead.urgent for lead in new)} urgent.")
+
+    @app.cli.command("appraise")
+    def appraise():
+        """Value every lead again, e.g. after new comparables arrived (WP 3B)."""
+        from .agents.appraiser import appraise_many
+        from .models import Lead
+
+        valuations = appraise_many(Lead.query.filter(Lead.status != "dismissed").all())
+        print(f"Valued {len(valuations)} leads, {sum(v.confidence > 0 for v in valuations)} with comparables.")
 
     @app.cli.command("init-db")
     def init_db():

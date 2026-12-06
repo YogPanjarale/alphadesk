@@ -7,7 +7,7 @@ pytest>=8
 # Uncomment when the session that needs it starts, then tell the group to reinstall
 # openai>=1.40            # LLM via Groq / Gemini OpenAI-compatible endpoints (session 3)
 apscheduler>=3.10,<4       # morning scan + daily market review (WP 3A)
-# networkx>=3.2           # comparables graph (WP 3B)
+networkx>=3.2           # comparables graph (WP 3B)
 # chromadb>=0.5           # vector DB (WP 6E)
 # sentence-transformers>=3.0
 # langgraph>=0.2          # agent workflow (WP 7A)

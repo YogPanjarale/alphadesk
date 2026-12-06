@@ -151,7 +151,7 @@ def test_scan_now_button(app):
     resp = client.post("/scan")
     assert resp.status_code == 302 and "/brief?scanned=" in resp.headers["Location"]
     page = client.get(resp.headers["Location"]).get_data(as_text=True)
-    assert "Scan finished" in page and "🔥" in page and "below similar" in page
+    assert "Scan finished" in page and "🔥" in page and "below fair value" in page  # Scan now also appraises (3B)
     assert Lead.query.count() == snapshot_count()
 
 

@@ -1,10 +1,63 @@
 {% extends "fund/layout.html" %}
 {% from "_macros.html" import todo, page_title %}
 {% block content %}
-{{ page_title(lead.title, lead.asset_type ~ " · " ~ (lead.location or "")) }}
-<p class="mb-4">Asking <span class="font-mono">{{ "{:,.0f}".format(lead.asking_price) }} {{ lead.currency }}</span></p>
-{% if valuation %}
-  <p>Fair value <span class="font-mono">{{ "{:,.0f}".format(valuation.fair_value) }}</span> · {{ valuation.discount_pct }}% below · confidence {{ valuation.confidence }}</p>
+{{ page_title(("🔥 " if lead.urgent else "") ~ lead.title, lead.asset_type ~ " · " ~ (lead.location or "")) }}
+
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+  <div class="bg-white rounded-xl shadow-sm p-4">
+    <p class="text-xs text-slate-500">Asking</p>
+    <p class="font-mono text-lg">{{ "{:,.0f}".format(lead.asking_price) }} {{ lead.currency }}</p>
+  </div>
+  {% if valuation and valuation.confidence > 0 %}
+    <div class="bg-white rounded-xl shadow-sm p-4">
+      <p class="text-xs text-slate-500">Fair value</p>
+      <p class="font-mono text-lg">{{ "{:,.0f}".format(valuation.fair_value) }} {{ lead.currency }}</p>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm p-4">
+      <p class="text-xs text-slate-500">Discount</p>
+      <p class="font-mono text-lg {{ 'text-emerald-700' if valuation.discount_pct > 0 else 'text-slate-700' }}">
+        {{ "%.1f"|format(valuation.discount_pct|abs) }}% {{ "below" if valuation.discount_pct >= 0 else "above" }} fair value</p>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm p-4">
+      <p class="text-xs text-slate-500">Confidence</p>
+      <p class="font-mono text-lg">{{ "%.0f"|format(valuation.confidence * 100) }}%
+        <span class="text-xs text-slate-500">{{ "high" if valuation.confidence >= 0.75 else ("medium" if valuation.confidence >= 0.5 else "low") }}</span></p>
+    </div>
+  {% else %}
+    <div class="col-span-3 bg-white rounded-xl shadow-sm p-4 text-sm text-slate-500">
+      {% if valuation %}⚠ No comparable listings yet, so there's no fair value for this lead.{% else %}Not valued yet: run a scan or <code>flask --app alphadesk appraise</code>.{% endif %}
+    </div>
+  {% endif %}
+</div>
+
+{% if (lead.attributes or {}).get("guard_flags") %}
+  <p class="mb-4 text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-3 py-2">⚠ Guard flags on this listing: {{ lead.attributes.guard_flags|join(", ") }}</p>
 {% endif %}
-{{ todo("3B + 4B", "Fair value, discount, confidence and the comparables graph") }}
+
+{% if valuation and valuation.comparables %}
+  <section class="bg-white rounded-xl shadow-sm p-4 mb-6">
+    <h2 class="font-semibold mb-1">Comparables</h2>
+    <p class="text-xs text-slate-500 mb-3">{{ valuation.method }}</p>
+    <table class="w-full text-sm">
+      <thead class="text-left text-slate-500 text-xs"><tr><th class="py-1">Listing</th><th class="text-right">Price</th><th class="text-right">Similarity</th></tr></thead>
+      <tbody class="divide-y">
+      {% for c in valuation.comparables %}
+        <tr>
+          <td class="py-1.5"><a class="hover:underline" href="{{ url_for('fund.lead', lead_id=c.lead_id) }}">{{ c.title }}</a></td>
+          <td class="text-right font-mono">{{ "{:,.0f}".format(c.price) }}</td>
+          <td class="text-right">{{ "%.0f"|format(c.similarity * 100) }}%</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endif %}
+
+{% if lead.sources %}
+  <p class="text-sm text-slate-500 mb-6">Sources:
+    {% for s in lead.sources %}{% if s.url %}<a class="underline" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}{{ ", " if not loop.last }}{% endfor %}
+  </p>
+{% endif %}
+
+{{ todo("4B", "Photo and the comparables graph, drawn from " ~ url_for('fund.lead_graph', lead_id=lead.id)) }}
 {% endblock %}

@@ -20,7 +20,12 @@
       <span>
         {% if l.urgent %}<span title="Urgent">🔥</span> <span class="sr-only">Urgent</span>{% endif %}{{ l.title }}
         <span class="text-slate-400 text-sm">· {{ l.asset_type }}{% if l.location %} · {{ l.location }}{% endif %}</span>
-        {% if qd and qd > 0 %}
+        {% set v = valuations.get(l.id) %}
+        {% if v and v.confidence > 0 %}
+          <span class="ml-1 text-xs rounded px-1.5 {{ 'bg-emerald-50 text-emerald-700' if v.discount_pct > 0 else 'bg-slate-100 text-slate-600' }}"
+                title="Appraiser: fair value {{ '{:,.0f}'.format(v.fair_value) }} {{ l.currency }}, confidence {{ '%.0f'|format(v.confidence * 100) }}%">
+            {{ "%.0f"|format(v.discount_pct|abs) }}% {{ "below" if v.discount_pct >= 0 else "above" }} fair value</span>
+        {% elif qd and qd > 0 %}
           <span class="ml-1 text-xs bg-emerald-50 text-emerald-700 rounded px-1.5" title="Scout's quick estimate vs similar listings in this scan; the Appraiser gives the real valuation">
             ~{{ "%.0f"|format(qd) }}% below similar</span>
         {% endif %}
