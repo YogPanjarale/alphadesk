@@ -1,8 +1,209 @@
 {% extends "fund/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
-{{ page_title("Workflow", "The multi-agent system as a live node graph. Click a node to see its latest decisions.") }}
-{# WP 4G: load Cytoscape.js from a CDN and draw the nodes and edges (from the LangGraph definition once WP 7A exists).
-   WP 7D: poll a JSON state endpoint every 1–2 s; node states idle / working / done / blocked; deal replay; red edges on attacks. #}
-{{ todo("4G + 7D", "Node graph: agents, code components and Seller Sim personas, with live state and deal replay") }}
+{{ page_title("Workflow", "The multi-agent system as a node graph. Click a node to see what it does and its latest events.") }}
+{# WP 4G: nodes and edges come from alphadesk/workflow_graph.py via /workflow/graph.json; the side panel is the
+   HTMX partial /workflow/nodes/<id>/events, polled every 3 s.
+   WP 7D: poll a JSON state endpoint every 1–2 s and set classes on the same node / edge ids
+   (idle / working / done / blocked, animated edges, deal replay, a red edge when an attack is caught). #}
+
+{% set lanes = [("lane_buyer", "Buyer flow"), ("lane_control", "Guardrails and control"),
+                ("lane_markets", "Markets flow"), (None, "Between the platforms"), ("lane_seller", "Seller Sim (separate platform)")] %}
+
+{# ---- legend: kind is shown by colour AND shape AND a word ---- #}
+<div class="bg-white rounded-xl shadow-sm border p-4 mb-4 text-sm" id="workflow-legend">
+  <div class="flex flex-wrap gap-x-5 gap-y-2 items-center">
+    <span class="text-slate-500 text-xs uppercase tracking-wide">Kinds</span>
+    {% for key, k in kinds.items() %}
+    <span class="flex items-center gap-1.5" title="{{ k.help }}">
+      <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true">
+        {% if k.shape == "round-rectangle" %}<rect x="1" y="2" width="24" height="12" rx="4" fill="{{ k.color }}"/>
+        {% elif k.shape == "cut-rectangle" %}<polygon points="5,2 21,2 25,6 25,10 21,14 5,14 1,10 1,6" fill="{{ k.color }}"/>
+        {% elif k.shape == "barrel" %}<path d="M3,2 Q13,0 23,2 Q26,8 23,14 Q13,16 3,14 Q0,8 3,2 Z" fill="{{ k.color }}"/>
+        {% elif k.shape == "round-octagon" %}<polygon points="8,1 18,1 25,5 25,11 18,15 8,15 1,11 1,5" fill="{{ k.color }}"/>
+        {% else %}<ellipse cx="13" cy="8" rx="12" ry="7" fill="{{ k.color }}"/>{% endif %}
+      </svg>
+      {{ k.label }}
+    </span>
+    {% endfor %}
+  </div>
+  <div class="flex flex-wrap gap-x-5 gap-y-2 items-center mt-2">
+    <span class="text-slate-500 text-xs uppercase tracking-wide">Arrows</span>
+    <span class="flex items-center gap-1.5"><svg width="30" height="8" aria-hidden="true"><line x1="0" y1="4" x2="30" y2="4" stroke="#94a3b8" stroke-width="2"/></svg>work flow</span>
+    <span class="flex items-center gap-1.5"><svg width="30" height="8" aria-hidden="true"><line x1="0" y1="4" x2="30" y2="4" stroke="#0891b2" stroke-width="3"/></svg>untrusted text through the Guard</span>
+    <span class="flex items-center gap-1.5"><svg width="30" height="8" aria-hidden="true"><line x1="0" y1="4" x2="30" y2="4" stroke="#059669" stroke-width="2" stroke-dasharray="6 3"/></svg>human approval (dashed)</span>
+    <span class="flex items-center gap-1.5"><svg width="30" height="8" aria-hidden="true"><line x1="0" y1="4" x2="30" y2="4" stroke="#d97706" stroke-width="2" stroke-dasharray="2 3"/></svg>reads / writes data (dotted)</span>
+    <span class="flex items-center gap-1.5"><svg width="30" height="8" aria-hidden="true"><line x1="0" y1="4" x2="30" y2="4" stroke="#7c3aed" stroke-width="2"/></svg>Seller Sim messages</span>
+  </div>
+  <div class="flex flex-wrap gap-x-5 gap-y-2 items-center mt-2">
+    <span class="text-slate-500 text-xs uppercase tracking-wide">Status</span>
+    <span>Solid = ✓ built</span>
+    <span>Amber dashed border = ◐ partly built</span>
+    <span>Faded, dashed = ○ not built yet (the label says so)</span>
+    <span>"12 ev" = events logged so far</span>
+  </div>
+</div>
+
+{# ---- the graph, with the side panel as a drawer over its right edge ---- #}
+<div class="relative bg-white rounded-xl shadow-sm border overflow-hidden" style="height: 640px">
+  <div id="workflow-graph" class="absolute inset-0" aria-label="Workflow graph"></div>
+  <p id="workflow-graph-error" class="hidden absolute inset-x-0 top-1/3 text-slate-500 p-8 text-center">
+    The graph library (Cytoscape.js) couldn't load, maybe because there is no internet. Use the node list below.</p>
+  <div class="absolute top-2 left-2 flex gap-1 text-xs">
+    <button type="button" id="workflow-fit" class="bg-white/90 border rounded px-2 py-1 hover:bg-slate-100">⤢ Fit</button>
+    <span class="bg-white/90 border rounded px-2 py-1 text-slate-500">Scroll to zoom · drag to pan</span>
+  </div>
+  <aside id="node-drawer" class="hidden absolute top-0 right-0 bottom-0 w-96 max-w-full bg-white border-l shadow-xl flex flex-col">
+    <div class="flex justify-end p-1 border-b">
+      <button type="button" id="node-drawer-close" class="text-sm text-slate-600 hover:text-slate-900 px-2 py-1">✕ Close</button>
+    </div>
+    <div id="node-panel" class="p-4 overflow-y-auto flex-1"></div>
+  </aside>
+</div>
+
+{% if unmapped %}
+<p class="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+  ⚠ Events logged under names no node claims (add them to <span class="font-mono">alphadesk/workflow_graph.py</span>):
+  {% for name, n in unmapped.items() %}<span class="font-mono">{{ name }}</span> ({{ n }}){{ ", " if not loop.last }}{% endfor %}</p>
+{% endif %}
+
+{# ---- every node as a list: works without the graph library, and with a keyboard ---- #}
+<div class="mt-6 bg-white rounded-xl shadow-sm border p-4" id="workflow-node-list">
+  <h2 class="font-semibold">All {{ nodes | length }} nodes and {{ edge_count }} connections</h2>
+  <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-3 text-sm">
+    {% for lane_id, lane_label in lanes %}
+    <div>
+      <h3 class="text-xs uppercase tracking-wide text-slate-500 mb-1">{{ lane_label }}</h3>
+      <ul class="space-y-1">
+        {% for n in nodes if n.lane == lane_id %}
+        <li>
+          <button type="button" class="text-left hover:underline {{ 'text-slate-400' if n.status == 'not_built' else 'text-blue-700' }}"
+                  hx-get="{{ url_for('fund.workflow_node_events', node_id=n.id) }}" hx-target="#node-panel" hx-swap="innerHTML"
+                  data-node-id="{{ n.id }}">{{ n.label }}</button>
+          <span class="text-slate-500">· {{ n.kind_label }}
+            · {% if n.status == "built" %}✓ built{% elif n.status == "partial" %}◐ partly built{% else %}○ not built yet{% endif %}
+            · {{ n.event_count }} event{{ "" if n.event_count == 1 else "s" }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script>
+(function () {
+  const GRAPH_URL = "{{ url_for('fund.workflow_graph_json') }}";
+  const PANEL_URL = "{{ url_for('fund.workflow_node_events', node_id='__ID__') }}";
+  const FOCUS = {{ (focus or "") | tojson }};
+  const drawer = document.getElementById("node-drawer");
+  const panel = document.getElementById("node-panel");
+  let cy = null;
+
+  function openNode(id) {
+    htmx.ajax("GET", PANEL_URL.replace("__ID__", encodeURIComponent(id)), {target: "#node-panel", swap: "innerHTML"});
+  }
+
+  function highlight(id) {
+    if (!cy) return;
+    cy.elements().removeClass("faded picked");
+    const n = cy.getElementById(id);
+    if (!n.length) return;
+    cy.elements().not(n.closedNeighborhood()).not(".lane").addClass("faded");
+    n.addClass("picked");
+    // keep the picked node visible to the left of the drawer
+    const box = n.renderedBoundingBox(), room = cy.width() - drawer.offsetWidth - 20;
+    if (box.x2 > room) cy.animate({panBy: {x: room - box.x2, y: 0}, duration: 250});
+  }
+
+  // Every time a node's panel arrives (a click, a link in the panel, the node list, or the 3 s poll)
+  document.body.addEventListener("htmx:afterSwap", function () {
+    const body = document.getElementById("node-panel-body");
+    if (!body) return;
+    const id = body.dataset.nodeId;
+    if (drawer.dataset.current !== id) {
+      drawer.dataset.current = id;
+      drawer.classList.remove("hidden");
+      highlight(id);
+      const url = new URL(window.location);
+      url.searchParams.set("node", id);
+      history.replaceState(null, "", url);
+    }
+  });
+
+  document.getElementById("node-drawer-close").addEventListener("click", function () {
+    drawer.classList.add("hidden");
+    drawer.dataset.current = "";
+    panel.innerHTML = "";  // removing the panel stops its polling
+    if (cy) cy.elements().removeClass("faded picked");
+    const url = new URL(window.location);
+    url.searchParams.delete("node");
+    history.replaceState(null, "", url);
+  });
+
+  if (typeof cytoscape === "undefined") {
+    document.getElementById("workflow-graph-error").classList.remove("hidden");
+    if (FOCUS) openNode(FOCUS);
+    return;
+  }
+
+  const EDGE_COLORS = {flow: "#94a3b8", guard: "#0891b2", approval: "#059669", data: "#d97706", seller: "#7c3aed"};
+  function nodeLabel(n) {
+    const c = n.data("event_count");
+    return n.data("display") + (c ? "\n" + c + " ev" : "");
+  }
+
+  fetch(GRAPH_URL).then(function (r) { return r.json(); }).then(function (graph) {
+    cy = cytoscape({
+      container: document.getElementById("workflow-graph"),
+      elements: graph.elements,
+      layout: {name: "preset", fit: true, padding: 24},
+      minZoom: 0.3, maxZoom: 2.5, wheelSensitivity: 0.25, autoungrabify: true,
+      style: [
+        {selector: "node", style: {
+          "background-color": "data(color)", "shape": "data(shape)", "label": nodeLabel,
+          "color": "#fff", "font-size": 13, "font-weight": 600, "text-wrap": "wrap", "text-max-width": 130,
+          "text-valign": "center", "text-halign": "center", "width": 140, "height": 56,
+          "border-width": 0, "transition-property": "opacity", "transition-duration": "0.2s"}},
+        {selector: "node.store", style: {"height": 62}},
+        {selector: "node.not_built", style: {"background-opacity": 0.3, "color": "#334155",
+          "border-width": 2, "border-style": "dashed", "border-color": "data(color)"}},
+        {selector: "node.partial", style: {"border-width": 3, "border-style": "dashed", "border-color": "#f59e0b"}},
+        {selector: "node.lane", style: {
+          "label": "data(label)", "shape": "round-rectangle", "background-color": "#f8fafc", "background-opacity": 1,
+          "border-width": 1, "border-color": "#cbd5e1", "color": "#334155", "font-size": 16, "font-weight": 700,
+          "text-valign": "top", "text-halign": "center", "text-margin-y": -4, "padding": 22, "text-max-width": 600,
+          "text-background-color": "#fff", "text-background-opacity": 1, "text-background-padding": 3}},
+        {selector: "node.lane_seller", style: {"background-color": "#f5f3ff", "border-width": 3, "border-style": "dashed",
+          "border-color": "#7c3aed", "color": "#6d28d9", "text-max-width": 260}},
+        {selector: "edge", style: {
+          "curve-style": "bezier", "target-arrow-shape": "triangle", "width": 2, "arrow-scale": 1.1,
+          "line-color": function (e) { return EDGE_COLORS[e.data("kind")] || "#94a3b8"; },
+          "target-arrow-color": function (e) { return EDGE_COLORS[e.data("kind")] || "#94a3b8"; },
+          "label": "data(label)", "font-size": 10, "color": "#334155", "text-background-color": "#fff",
+          "text-background-opacity": 0.9, "text-background-padding": 2, "text-wrap": "wrap", "text-max-width": 110}},
+        {selector: "edge.guard", style: {"width": 3}},
+        {selector: "edge.approval", style: {"line-style": "dashed"}},
+        {selector: "edge.data", style: {"line-style": "dotted"}},
+        {selector: ".faded", style: {"opacity": 0.15}},
+        {selector: "node.picked", style: {"border-width": 4, "border-color": "#0f172a", "border-style": "solid"}},
+      ],
+    });
+    cy.on("tap", "node", function (evt) {
+      if (!evt.target.hasClass("lane")) openNode(evt.target.id());
+    });
+    cy.on("mouseover", "node", function (evt) {
+      if (!evt.target.hasClass("lane")) cy.container().style.cursor = "pointer";
+    });
+    cy.on("mouseout", "node", function () { cy.container().style.cursor = ""; });
+    document.getElementById("workflow-fit").addEventListener("click", function () { cy.fit(undefined, 24); });
+    window.alphadeskWorkflow = {cy: cy, open: openNode};  // for WP 7D and the browser console
+    if (drawer.dataset.current) highlight(drawer.dataset.current);
+    if (FOCUS) openNode(FOCUS);
+  }).catch(function () {
+    document.getElementById("workflow-graph-error").classList.remove("hidden");
+  });
+})();
+</script>
 {% endblock %}
