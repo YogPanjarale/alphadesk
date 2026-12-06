@@ -1,14 +1,53 @@
-{% from "_macros.html" import todo %}
-{% if threads %}
+{# WP 4C: the inbox list, one row per seller conversation. Polled every 3 s by fund/inbox.html. #}
+{% from "fund/_inbox_macros.html" import channel_label, flag_badges, deal_label %}
+{% if rows %}
+  {% set unread_total = rows|sum(attribute="unread") %}
+  {% set waiting_total = rows|sum(attribute="waiting") %}
+  <p class="mb-2 text-sm text-slate-500">
+    {{ rows|length }} conversation{{ "s" if rows|length != 1 }}
+    · {{ unread_total }} unread
+    {% if waiting_total %}· <a href="{{ url_for('fund.approvals') }}" class="text-sky-700 hover:underline">⏳ {{ waiting_total }} waiting for approval</a>{% endif %}
+  </p>
   <div class="bg-white rounded-xl shadow-sm divide-y">
-  {% for m in threads %}
-    <div class="p-4 {% if not m.read and m.direction == 'in' %}font-semibold{% endif %}">
-      <span class="text-xs uppercase text-slate-400">{{ m.channel }}</span>
-      {{ contacts[m.contact_id].name if m.contact_id in contacts else "?" }} · {{ m.subject or m.body[:60] }}
-      {% if m.guard_flags %}<span class="ml-2 text-xs bg-amber-100 text-amber-800 px-2 rounded">⚠ {{ m.guard_flags|join(", ") }}</span>{% endif %}
-    </div>
+  {% for r in rows %}
+    {% set c, last = r.contact, r.last %}
+    <a href="{{ url_for('fund.inbox_thread', contact_id=c.id) }}" data-contact-id="{{ c.id }}"
+       class="flex items-start gap-3 p-4 hover:bg-slate-50 {{ 'bg-sky-50/40' if r.unread }}">
+      <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold shrink-0
+                  {{ 'bg-emerald-600' if c.channel == 'whatsapp' else 'bg-sky-600' }}"
+           aria-hidden="true">{{ c.name[:1]|upper }}</div>
+      <div class="min-w-0 flex-1">
+        <div class="flex justify-between gap-2">
+          <span class="{{ 'font-semibold' if r.unread else 'font-medium' }}">{{ c.name }}</span>
+          <span class="text-xs text-slate-400 shrink-0">{{ r.last_any.created_at.strftime("%d %b %H:%M") }}</span>
+        </div>
+        <div class="text-xs text-slate-500">
+          {{ channel_label(c.channel) }}{% if c.address %} · {{ c.address }}{% endif %}
+          {% if r.deal %} · <span class="text-slate-600">{{ deal_label(r.deal, r.lead) }}</span>{% endif %}
+        </div>
+        {% if last %}
+          <p class="text-sm truncate {{ 'text-slate-900 font-medium' if r.unread else 'text-slate-500' }}">
+            {{ "You: " if last.direction == "out" }}{{ last.subject ~ " · " if last.subject and c.channel != "whatsapp" }}{{ last.body|truncate(140) }}
+          </p>
+        {% else %}
+          <p class="text-sm text-slate-400 italic">Nothing delivered yet</p>
+        {% endif %}
+        {% if r.flags or r.waiting %}
+          <div class="mt-1 flex flex-wrap gap-1 items-center">
+            {{ flag_badges(r.flags) }}
+            {% if r.waiting %}<span class="text-xs bg-slate-100 text-slate-700 border px-1.5 rounded">⏳ {{ r.waiting }} draft{{ "s" if r.waiting != 1 }} waiting for approval</span>{% endif %}
+          </div>
+        {% endif %}
+      </div>
+      {% if r.unread %}
+        <span class="bg-sky-600 text-white text-xs rounded-full px-2 py-0.5 shrink-0" title="{{ r.unread }} unread">{{ r.unread }} new</span>
+      {% endif %}
+    </a>
   {% endfor %}
   </div>
 {% else %}
-  {{ todo("2C + 4C", "No conversations yet. The inbox and thread view are built on the dummy message channel.") }}
+  <div class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center text-slate-500">
+    <p class="font-medium">📭 No conversations yet.</p>
+    <p class="text-sm mt-1">Pursue a lead to have the Closer draft an opening message, approve it, and the seller's replies show up here live.</p>
+  </div>
 {% endif %}

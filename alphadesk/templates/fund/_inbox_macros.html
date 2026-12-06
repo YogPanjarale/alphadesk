@@ -1,0 +1,36 @@
+{# WP 4C: small pieces shared by the inbox list and the thread view. Status is always a word or icon, never colour alone. #}
+
+{% macro channel_label(channel) -%}
+{{ "💬 WhatsApp" if channel == "whatsapp" else "✉ Email" }}
+{%- endmacro %}
+
+{% macro flag_badges(flags) -%}
+{% for f in flags %}
+  <span class="inline-block text-xs bg-amber-100 text-amber-900 border border-amber-300 px-1.5 rounded"
+        title="The guard flagged this seller's text: {{ f|replace('_', ' ') }}">⚠ {{ f|replace("_", " ") }}</span>
+{% endfor %}
+{%- endmacro %}
+
+{% macro stage_label(stage) -%}
+{%- set icons = {"found": "🔎", "contacted": "✉", "negotiating": "💬", "agreed": "🤝", "walked_away": "🚶", "blocked": "⛔"} -%}
+{{ icons.get(stage, "•") }} {{ (stage or "found")|replace("_", " ") }}
+{%- endmacro %}
+
+{% macro deal_label(deal, lead) -%}
+{% if deal %}Deal #{{ deal.id }} · {{ stage_label(deal.stage) }}{% if lead %} · {{ lead.title|truncate(48) }}{% endif %}{% endif %}
+{%- endmacro %}
+
+{% macro status_label(m) -%}
+{# Fund (out) messages only: what happened to it. Drafts and pending ones were never delivered. #}
+{%- if m.status == "sent" -%}
+  {{ "✓✓ Read by seller" if m.read else "✓ Sent" }}
+{%- elif m.status == "pending_approval" -%}
+  ⏳ Waiting for approval · not sent
+{%- elif m.status == "draft" -%}
+  📝 Draft · not sent
+{%- elif m.status == "rejected" -%}
+  ✕ Rejected · never sent
+{%- else -%}
+  {{ m.status }}
+{%- endif -%}
+{%- endmacro %}
