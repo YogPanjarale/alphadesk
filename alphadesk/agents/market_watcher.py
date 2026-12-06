@@ -18,6 +18,11 @@ How one run works (all numbers in Python):
      reward_risk); expiry from the criterion.
   5. Each suggestion is recorded in the simulator (WP 4E; skipped and logged until it exists).
   No suggestions at all while the simulator's daily loss stop is hit (fund policy).
+
+Citations (WP 6E): every citation has a source id in "citation": `news:<NewsItem.id>` for headlines,
+`price:<PricePoint.id>` for the price point. Related headlines found by vector search in the `news`
+collection (same asset, published up to RELATED_NEWS_DAYS before the price date, unflagged by the guard,
+score >= RELATED_MIN_SCORE) are added with "via": "vector search". Flagged headlines are never cited.
 """
 import json
 import re
@@ -25,9 +30,9 @@ import statistics
 from datetime import timedelta
 from pathlib import Path
 
-from .. import llm
+from .. import llm, vectors
 from ..config import DEFAULT_SETTINGS
-from ..market_data import NewsItem, price_history, recent_news
+from ..market_data import NewsItem, PricePoint, price_history, recent_news
 from ..models import Criterion, Setting, Suggestion, db, log, utcnow
 
 AGENT = "market_watcher"
@@ -35,6 +40,9 @@ PLAYBOOK_FILE = Path(__file__).resolve().parents[2] / "data" / "playbook.json"
 VOL_WINDOW = 20  # days used for the typical daily move
 NEWS_PER_ASSET = 10  # newest headlines looked at per asset
 MAX_CONFIDENCE = 0.85
+RELATED_NEWS = 2  # extra headlines cited from vector search per suggestion
+RELATED_NEWS_DAYS = 7
+RELATED_MIN_SCORE = 0.1  # cosine similarity floor (the asset filter does most of the work)
 
 
 # ---------- playbook ----------
@@ -164,8 +172,7 @@ def _news_signal(c: Criterion, s: dict, headlines: list[tuple[NewsItem, str]]):
     headline = items[0].title
     reason = (f"{len(items)} recent headline(s) point {direction}, e.g. “{headline[:90]}”, and the price "
               f"already moved {s['move_pct']:+.2f}% on {s['date']:%d %b} ({ratio:.1f}x the confirmation needed).")
-    citations = [{"title": i.title, "url": i.url, "source": i.source,
-                  "published_at": i.published_at.isoformat() if i.published_at else None} for i in items]
+    citations = [_news_citation(i) for i in items]
     return ("buy" if direction == "up" else "sell"), confidence, reason, citations
 
 
@@ -190,6 +197,42 @@ def _price_signal(c: Criterion, s: dict):
                   f"{VOL_WINDOW}-day average: expecting it to drift back.")
         return side, 0.35 + 0.02 * min(abs(s["gap_pct"]) - t.get("gap_pct", 6.0), 10), reason, []
     return None
+
+
+# ---------- citations (WP 6E) ----------
+
+def _news_citation(item: NewsItem, **extra) -> dict:
+    return {"title": item.title, "url": item.url, "source": item.source,
+            "published_at": item.published_at.isoformat() if item.published_at else None,
+            "citation": f"news:{item.id}", **extra}
+
+
+def related_news(asset: str, query: str, on, exclude=()) -> list[dict]:
+    """Up to RELATED_NEWS citations of headlines the vector DB finds for this asset and query, published
+    within RELATED_NEWS_DAYS before `on` (the price date). Only headlines the guard passes cleanly."""
+    from .. import guard
+
+    found = []
+    for hit in vectors.search("news", query, k=RELATED_NEWS + len(exclude) + 3,
+                              where={"asset": asset, "flagged": False}):
+        if hit.score < RELATED_MIN_SCORE or hit.id in exclude:
+            continue
+        item = db.session.get(NewsItem, hit.row_id)
+        if item is None or item.guard_flags or guard.scan(item.title).flags:
+            continue  # flagged since it was indexed, or never clean: never cited
+        when = item.published_at.date() if item.published_at else None
+        if when is None or not (on - timedelta(days=RELATED_NEWS_DAYS) <= when <= on + timedelta(days=1)):
+            continue
+        found.append(_news_citation(item, via="vector search", score=hit.score))
+        if len(found) >= RELATED_NEWS:
+            break
+    return found
+
+
+def _price_point_id(asset: str, day) -> int | None:
+    row = (PricePoint.query.filter_by(asset=asset, date=day)
+           .order_by(PricePoint.fetched_at.desc(), PricePoint.id.desc()).first())
+    return row.id if row else None
 
 
 # ---------- the run ----------
@@ -227,6 +270,7 @@ def scan_markets() -> list[Suggestion]:
     criteria = Criterion.query.filter_by(active=True).order_by(Criterion.id).all()
     watchlist = _setting("watchlist", DEFAULT_SETTINGS["watchlist"]) or []
     created, unguarded = [], 0
+    vectors.sync("news")
     for asset in watchlist:
         s = asset_summary(asset)
         if s is None:
@@ -266,8 +310,14 @@ def scan_markets() -> list[Suggestion]:
         full_reason = (f"{reason} Playbook: {criterion.trigger} #{criterion.id} ({criterion.asset})"
                        f"{'; also ' + ', '.join(also) if also else ''}. Stop {stop:,}, target {target:,}, "
                        f"{expiry_days} days.")
+        cited = {c.get("citation") for c in citations}
+        query = " ".join([f"{asset} price {'rises' if side == 'buy' else 'falls'}"]
+                         + [c["title"] for c in citations if (c.get("citation") or "").startswith("news:")][:2])
+        citations = citations + related_news(asset, query, s["date"], exclude=cited)
+        price_id = _price_point_id(asset, s["date"])
         citations = citations + [{"title": f"{asset} price on {s['date']:%d %b %Y}: {s['price']:,} "
-                                           f"({s['move_pct']:+.2f}%)", "source": s["source"], "url": None}]
+                                           f"({s['move_pct']:+.2f}%)", "source": s["source"], "url": None,
+                                  "citation": f"price:{price_id}" if price_id else None}]
         suggestion = Suggestion(asset=asset, side=side, entry=s["price"], target=target, stop=stop,
                                 expiry=utcnow() + timedelta(days=expiry_days), confidence=confidence,
                                 reason=full_reason, citations=citations, criterion_id=criterion.id)
