@@ -1,0 +1,8 @@
+{# WP 6D: shown while the AI persona is about to answer on its own. Needs: contact, auto. #}
+{% if auto and auto.typing %}
+  <p class="mt-3 text-xs text-slate-500 italic" data-typing>
+    ✍ {{ contact.name }} is typing…
+    {% if auto.seconds_left %}(🤖 AI auto-reply in ~{{ auto.seconds_left }} s){% else %}(🤖 AI auto-reply any second now){% endif %}
+    · Take over to answer yourself instead.
+  </p>
+{% endif %}

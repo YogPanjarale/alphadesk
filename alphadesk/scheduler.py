@@ -23,6 +23,13 @@ SIM_JOB_ID = "simulator_update"
 SIM_JOB_SECONDS = 10  # a third of a simulated day on the 30 s demo clock
 RISK_JOB_ID = "risk_review"
 RISK_TIME = (6, 30)  # daily, before the default 07:00 scan, so the day starts with an up-to-date rulebook
+# Session 6 jobs. Each calls one function its package implements; until then the job does nothing.
+NEGOTIATION_JOB_ID = "negotiation"  # WP 6A: pipeline.negotiate_tick() reads replies, counters, follows up
+NEGOTIATION_JOB_SECONDS = 5
+SELLER_JOB_ID = "seller_auto_reply"  # WP 6D: personas.auto_reply_tick() lets AI personas answer
+SELLER_JOB_SECONDS = 2
+PLAYBOOK_JOB_ID = "playbook_review"  # WP 6C: market_analyst.review_playbook() once a day
+PLAYBOOK_TIME = (7, 30)  # after the 07:00 market watch
 
 _lock = threading.Lock()
 _scheduler: BackgroundScheduler | None = None
@@ -69,6 +76,35 @@ def risk_job(app) -> int:
         return len(review())
 
 
+def _call_if_built(app, module: str, name: str):
+    """Run module.name() in an app context. Does nothing while the package that builds it isn't merged."""
+    import importlib
+
+    with app.app_context():
+        func = getattr(importlib.import_module(module, __package__), name, None)
+        if func is None:
+            return None
+        try:
+            return func()
+        except NotImplementedError:
+            return None
+
+
+def negotiation_job(app):
+    """WP 6A: read new seller replies, send counters, follow up on silent sellers."""
+    return _call_if_built(app, ".pipeline", "negotiate_tick")
+
+
+def seller_job(app):
+    """WP 6D: AI personas answer fund messages after their delay (seller side)."""
+    return _call_if_built(app, ".agents.personas", "auto_reply_tick")
+
+
+def playbook_job(app):
+    """WP 6C: the Market analyst reviews simulator results and updates the playbook."""
+    return _call_if_built(app, ".agents.market_analyst", "review_playbook")
+
+
 def _schedule_text(app) -> str | None:
     from .models import Setting, db
 
@@ -98,6 +134,12 @@ def start(app) -> BackgroundScheduler | None:
                           replace_existing=True, coalesce=True, max_instances=1)
         scheduler.add_job(risk_job, CronTrigger(hour=RISK_TIME[0], minute=RISK_TIME[1]), args=[app],
                           id=RISK_JOB_ID, replace_existing=True, coalesce=True, misfire_grace_time=3600)
+        scheduler.add_job(negotiation_job, IntervalTrigger(seconds=NEGOTIATION_JOB_SECONDS), args=[app],
+                          id=NEGOTIATION_JOB_ID, replace_existing=True, coalesce=True, max_instances=1)
+        scheduler.add_job(seller_job, IntervalTrigger(seconds=SELLER_JOB_SECONDS), args=[app], id=SELLER_JOB_ID,
+                          replace_existing=True, coalesce=True, max_instances=1)
+        scheduler.add_job(playbook_job, CronTrigger(hour=PLAYBOOK_TIME[0], minute=PLAYBOOK_TIME[1]), args=[app],
+                          id=PLAYBOOK_JOB_ID, replace_existing=True, coalesce=True, misfire_grace_time=3600)
         scheduler.start()
         _scheduler = scheduler
         app.logger.info("Scheduler started: morning scan daily at %02d:%02d", hour, minute)

@@ -48,6 +48,11 @@ NO_VALUATION_WALK_AWAY_SHARE = 0.90  # only the Closer's fallback uses it: the P
 MIN_CONFIDENCE = 0.5  # below this the fair value is too shaky to bet on (real bargains score 0.9+, R13)
 MIN_PICK_DISCOUNT_PCT = 10.0  # pick_leads only suggests leads at least this far below fair value
 TOO_GOOD_TO_BE_TRUE_PCT = 60.0  # R13: the scams look 56–68% cheap. Never auto-picked; a person can still pursue
+# D5 negotiation tactics, decided 6 Dec 2026: "Balanced". Used by the Closer v2 (WP 6A).
+CONCESSION_SHARE = 0.40  # after a counter-offer, move 40% of the gap towards the seller's price (never past walk-away)
+MAX_ROUNDS = 5  # offers the fund makes on one deal, the opening offer included; then walk away
+FOLLOW_UP_AFTER_SIM_DAYS = 2  # a seller silent this many simulated days gets a follow-up (Ghoster)
+MAX_FOLLOW_UPS = 3  # then the deal is walked away from
 URGENT_BOOST = 1.2  # a 🔥 urgent lead's score is multiplied by this
 AUTO_PURSUE_LIMIT = 3  # at trust level >= 2 the morning scan pursues at most this many picks
 UNTRUSTED_FLAGS = {"scam", "injection"}  # the same flags the Appraiser drops from comparables

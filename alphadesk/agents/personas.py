@@ -15,12 +15,27 @@ How a reply is made:
     reply(contact, thread) -> Message | None    build the next message (not sent), or None (no reply)
     respond(contact)       -> Message | None    reply() + send it through DummyChannel("seller")
     waiting_contacts()     -> list[Contact]     AI personas whose last delivered message is from the fund
+
+Auto-reply (WP 6D, decision of 6 Dec 2026): the scheduler calls auto_reply_tick() every 2 s. Each AI persona
+answers a fund message by itself once the message is older than its delay: a random time in the
+`seller_reply_delay_seconds` setting, seeded by the message id so every tick sees the same delay.
+Nothing happens for a contact a teammate took over (Contact.human_takeover) or when the
+`seller_auto_reply` setting is off. Each fund message is "claimed" once (an Event with `auto_reply_for`),
+so a message is never answered twice and the Ghoster ignores it once instead of on every tick.
+
+    auto_reply_tick(now=None)            -> int   replies sent this tick
+    auto_reply_status(contact, now=None) -> dict  mode (on | human | off | none), typing, seconds_left
+    auto_reply_on() / reply_delay(message_id) / reply_delay_range()
 """
+import math
+import random
+import threading
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from .. import llm
 from ..channel import DummyChannel
-from ..models import Contact, Deal, Lead, Message, db, log
+from ..models import Contact, Deal, Event, Lead, Message, Setting, db, log
 from ..money import amounts, fmt
 from ..money import round_up as _round_up
 
@@ -223,24 +238,157 @@ def reply(contact: Contact, thread: list[Message]) -> Message | None:
     return Message(contact_id=contact.id, direction="in", body=body, subject=subject, deal_id=deal_id)
 
 
+# One persona reply at a time in this process: the auto-reply tick and the "Let the persona reply" buttons
+# both read the thread and send under this lock, so they can't both answer the same fund message.
+_reply_lock = threading.RLock()
+
+
 def respond(contact: Contact) -> Message | None:
     """Build the persona's reply and send it to the fund. Returns the sent message or None."""
-    thread = (Message.query.filter_by(contact_id=contact.id, status="sent")
-              .order_by(Message.created_at, Message.id).all())
-    msg = reply(contact, thread)
-    if msg is not None:
-        DummyChannel("seller").send(msg)
-    else:
-        db.session.commit()  # keep the "ignoring" log line
-    return msg
+    with _reply_lock:
+        thread = (Message.query.filter_by(contact_id=contact.id, status="sent")
+                  .order_by(Message.created_at, Message.id).all())
+        msg = reply(contact, thread)
+        if msg is not None:
+            DummyChannel("seller").send(msg)
+        else:
+            db.session.commit()  # keep the "ignoring" log line
+        return msg
+
+
+def _last_delivered(contact_id: int) -> Message | None:
+    return (Message.query.filter_by(contact_id=contact_id, status="sent")
+            .order_by(Message.created_at.desc(), Message.id.desc()).first())
 
 
 def waiting_contacts() -> list[Contact]:
     """AI-run contacts whose newest delivered message came from the fund."""
     waiting = []
     for c in Contact.query.filter(Contact.persona.in_(list(PERSONAS)), Contact.human_takeover.is_(False)).all():
-        last = (Message.query.filter_by(contact_id=c.id, status="sent")
-                .order_by(Message.created_at.desc(), Message.id.desc()).first())
+        last = _last_delivered(c.id)
         if last is not None and last.direction == "out":
             waiting.append(c)
     return waiting
+
+
+# ---------- automatic replies (WP 6D) ----------
+
+AUTO_REPLY_SETTING = "seller_auto_reply"
+DELAY_SETTING = "seller_reply_delay_seconds"
+DEFAULT_DELAY = (5.0, 10.0)
+
+
+def _setting(key: str, default):
+    row = db.session.get(Setting, key)
+    return default if row is None or row.value is None else row.value
+
+
+def auto_reply_on() -> bool:
+    """The global switch (Settings: seller_auto_reply). On when the setting is missing."""
+    value = _setting(AUTO_REPLY_SETTING, True)
+    if isinstance(value, str):
+        return value.strip().lower() not in ("0", "false", "off", "no", "")
+    return bool(value)
+
+
+def reply_delay_range() -> tuple[float, float]:
+    """(shortest, longest) wait in seconds. A bad setting falls back to 5-10 s."""
+    value = _setting(DELAY_SETTING, list(DEFAULT_DELAY))
+    try:
+        if isinstance(value, (int, float)):
+            low = high = float(value)
+        else:
+            low, high = (float(v) for v in value)
+    except (TypeError, ValueError):
+        return DEFAULT_DELAY
+    if not (math.isfinite(low) and math.isfinite(high)):
+        return DEFAULT_DELAY
+    low, high = max(0.0, low), max(0.0, high)
+    return (min(low, high), max(low, high))
+
+
+def reply_delay(message_id: int) -> float:
+    """The wait before answering this fund message: random in the range, but the same on every tick."""
+    low, high = reply_delay_range()
+    return random.Random(f"seller-auto-reply-{message_id}").uniform(low, high)
+
+
+def _naive_utc(moment: datetime) -> datetime:
+    """SQLite gives back naive UTC datetimes; compare everything that way."""
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(timezone.utc).replace(tzinfo=None)
+    return moment
+
+
+def _now(now: datetime | None) -> datetime:
+    return _naive_utc(now or datetime.now(timezone.utc))
+
+
+def _age_seconds(message: Message, now: datetime) -> float:
+    return (now - _naive_utc(message.created_at)).total_seconds()
+
+
+def _claimed(message_id: int) -> bool:
+    """True once the auto-reply has handled this fund message (answered it, or the persona chose to ignore it)."""
+    return (Event.query.filter(Event.agent == AGENT, Event.data["auto_reply_for"].as_integer() == message_id)
+            .first() is not None)
+
+
+def auto_reply_status(contact: Contact, now: datetime | None = None) -> dict:
+    """What the Seller Sim shows for one contact.
+
+    mode: "none" (no AI persona) | "human" (a teammate took over) | "off" (global switch off) | "on"
+    typing: the AI will answer the fund's latest message on its own; seconds_left until it does.
+    """
+    status = {"mode": "on", "typing": False, "seconds_left": None}
+    if contact.persona not in PERSONAS:
+        status["mode"] = "none"
+    elif contact.human_takeover:
+        status["mode"] = "human"
+    elif not auto_reply_on():
+        status["mode"] = "off"
+    if status["mode"] != "on":
+        return status
+    last = _last_delivered(contact.id)
+    if last is not None and last.direction == "out" and not _claimed(last.id):
+        status["typing"] = True
+        status["seconds_left"] = max(0, math.ceil(reply_delay(last.id) - _age_seconds(last, _now(now)) - 1e-3))
+    return status
+
+
+def auto_reply_tick(now: datetime | None = None) -> int:
+    """Let every AI persona whose delay has passed answer the fund's latest message. Returns replies sent.
+
+    Called by the scheduler every 2 s (scheduler.seller_job). Safe to call at any time: a tick that starts
+    while another one runs does nothing, and each fund message is claimed before the persona answers it.
+    """
+    if not _reply_lock.acquire(blocking=False):
+        return 0  # another tick (or a manual persona reply) is busy: the next tick picks up the rest
+    try:
+        db.session.commit()  # end any old transaction: read the latest takeovers, settings and messages
+        if not auto_reply_on():
+            return 0
+        now = _now(now)
+        sent = 0
+        for contact in waiting_contacts():
+            last = _last_delivered(contact.id)
+            if last is None or last.direction != "out" or _claimed(last.id):
+                continue
+            delay = reply_delay(last.id)
+            if _age_seconds(last, now) < delay:
+                continue
+            log(AGENT, f"Auto-reply: {contact.name} ({contact.persona}) answers the fund's message after {delay:.0f} s",
+                deal_id=last.deal_id, contact_id=contact.id, auto_reply_for=last.id, delay_seconds=round(delay, 1))
+            db.session.commit()  # the claim: no later tick answers this message again
+            try:
+                msg = respond(contact)
+            except Exception as exc:  # a broken reply must not stop the other personas or the scheduler
+                db.session.rollback()
+                log(AGENT, f"Auto-reply failed for {contact.name}: {exc}", deal_id=last.deal_id,
+                    contact_id=contact.id, error=str(exc)[:300])
+                db.session.commit()
+                continue
+            sent += msg is not None
+        return sent
+    finally:
+        _reply_lock.release()

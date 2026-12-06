@@ -5,8 +5,14 @@
   {{ page_title("Dummy sellers", "Each one is an AI persona, or a teammate who answers by hand") }}
   <form method="post" action="{{ url_for('seller.ai_reply_all') }}">
     <button class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-sm hover:bg-emerald-800"
-            title="Every AI persona with an unanswered message from the fund replies once">🤖 AI personas reply</button>
+            title="Every AI persona with an unanswered message from the fund replies once, without waiting">🤖 AI personas reply now</button>
   </form>
+</div>
+<div class="mb-4 bg-white rounded-xl shadow-sm px-4 py-3 space-y-1">
+  {% include "seller/_auto_reply_switch.html" %}
+  <p class="text-xs text-slate-500">With auto-reply on, each AI persona answers a fund message by itself after a few seconds.
+    <b>🧑 Take over</b> a contact to answer as that seller yourself (the AI stops for that contact only);
+    <b>🤖 Hand back to AI</b> to let the persona continue the same thread.</p>
 </div>
 {% if ai_replies is not none %}
   <p class="mb-4 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">
