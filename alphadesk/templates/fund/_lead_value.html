@@ -1,0 +1,72 @@
+{# WP 4B: the fair value picture on the lead page. Positions come from the lead() view (price_scale);
+   the template does no arithmetic. Shown only when the Appraiser found comparables (confidence > 0). #}
+{% set cur = lead.currency or "USD" %}
+{% if price_scale %}
+  {% set below = valuation.discount_pct >= 0 %}
+  {% set seg_lo = [price_scale.asking, price_scale.fair]|min %}
+  {% set seg_hi = [price_scale.asking, price_scale.fair]|max %}
+  <section class="bg-white rounded-xl shadow-sm p-4 mb-6" aria-labelledby="price-scale-title">
+    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+      <h2 id="price-scale-title" class="font-semibold">Asking price vs fair value</h2>
+      <p class="text-sm {{ 'text-emerald-700' if below else 'text-amber-700' }}">
+        {% if below %}▼ {{ "%.1f"|format(valuation.discount_pct) }}% below fair value
+          · about <span class="font-mono">{{ "{:,.0f}".format(price_scale.gap) }} {{ cur }}</span> under
+        {% else %}▲ {{ "%.1f"|format(-valuation.discount_pct) }}% above fair value
+          · about <span class="font-mono">{{ "{:,.0f}".format(price_scale.gap) }} {{ cur }}</span> over{% endif %}
+      </p>
+    </div>
+    <p class="text-xs text-slate-500 mb-10">Each dot is a comparable listing's asking price; the grey band is their range.</p>
+
+    <div class="relative mx-2 mb-8" style="height: 14px;">
+      {# the track #}
+      <div class="absolute inset-0 rounded-full bg-slate-100 border border-slate-200"></div>
+      {# range of the comparables #}
+      {% if price_scale.comp_lo is not none %}
+        <div class="absolute top-0 bottom-0 bg-slate-300/70 rounded-full"
+             style="left: {{ price_scale.comp_lo }}%; width: {{ [price_scale.comp_hi - price_scale.comp_lo, 0.8]|max }}%;"
+             title="Comparables range"></div>
+      {% endif %}
+      {# the gap between asking and fair value #}
+      <div class="absolute top-0 bottom-0 {{ 'bg-emerald-400/70' if below else 'bg-amber-400/70' }}"
+           style="left: {{ seg_lo }}%; width: {{ seg_hi - seg_lo }}%;"
+           title="{{ 'Discount' if below else 'Premium' }}: {{ '%.1f'|format(valuation.discount_pct|abs) }}%"></div>
+      {# comparable dots #}
+      {% for c in price_scale.comps %}
+        <span class="absolute top-1/2 w-2.5 h-2.5 rounded-full bg-slate-600 border border-white"
+              style="left: {{ c.pos }}%; transform: translate(-50%, -50%);"
+              title="Comparable: {{ c.title }} · {{ '{:,.0f}'.format(c.price) }} {{ cur }} · {{ '%.0f'|format(c.similarity * 100) }}% similar"></span>
+      {% endfor %}
+      {# fair value marker, label above #}
+      {% set align = "translate(0, 0)" if price_scale.fair < 12 else ("translate(-100%, 0)" if price_scale.fair > 88 else "translate(-50%, 0)") %}
+      <div class="absolute bottom-full mb-1 text-xs whitespace-nowrap text-center" style="left: {{ price_scale.fair }}%; transform: {{ align }};">
+        <span class="font-medium text-slate-800">◆ Fair value</span>
+        <span class="font-mono">{{ "{:,.0f}".format(valuation.fair_value) }} {{ cur }}</span>
+      </div>
+      <div class="absolute -top-1 -bottom-1 w-1 bg-slate-900 rounded" style="left: {{ price_scale.fair }}%; transform: translateX(-50%);"></div>
+      {# asking marker, label below #}
+      {% set align = "translate(0, 0)" if price_scale.asking < 12 else ("translate(-100%, 0)" if price_scale.asking > 88 else "translate(-50%, 0)") %}
+      <div class="absolute -top-1.5 -bottom-1.5 w-1.5 rounded {{ 'bg-emerald-700' if below else 'bg-amber-700' }}"
+           style="left: {{ price_scale.asking }}%; transform: translateX(-50%);"></div>
+      <div class="absolute top-full mt-1.5 text-xs whitespace-nowrap" style="left: {{ price_scale.asking }}%; transform: {{ align }};">
+        <span class="font-medium {{ 'text-emerald-800' if below else 'text-amber-800' }}">▲ Asking</span>
+        <span class="font-mono">{{ "{:,.0f}".format(lead.asking_price) }} {{ cur }}</span>
+      </div>
+    </div>
+    <div class="flex justify-between text-[11px] text-slate-400 font-mono mx-2 mb-4" aria-hidden="true">
+      <span>{{ "{:,.0f}".format(price_scale.lo) }}</span><span>{{ "{:,.0f}".format(price_scale.hi) }} {{ cur }}</span>
+    </div>
+
+    {# confidence meter #}
+    {% set level = "high" if valuation.confidence >= 0.75 else ("medium" if valuation.confidence >= 0.5 else "low") %}
+    <div class="flex items-center gap-3 text-sm">
+      <span class="text-slate-500 w-24 shrink-0">Confidence</span>
+      <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden" role="meter" aria-valuemin="0" aria-valuemax="100"
+           aria-valuenow="{{ '%.0f'|format(valuation.confidence * 100) }}" aria-label="Confidence in the fair value">
+        <div class="h-full {{ 'bg-emerald-600' if level == 'high' else ('bg-sky-500' if level == 'medium' else 'bg-amber-500') }}"
+             style="width: {{ '%.0f'|format(valuation.confidence * 100) }}%;"></div>
+      </div>
+      <span class="font-mono w-12 text-right">{{ "%.0f"|format(valuation.confidence * 100) }}%</span>
+      <span class="text-xs text-slate-600 w-40">{{ level }} · {{ valuation.comparables|length }} comparable{{ "" if valuation.comparables|length == 1 else "s" }}</span>
+    </div>
+  </section>
+{% endif %}

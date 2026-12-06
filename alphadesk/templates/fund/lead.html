@@ -1,9 +1,16 @@
 {% extends "fund/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
 {{ page_title(("🔥 " if lead.urgent else "") ~ lead.title, lead.asset_type ~ " · " ~ (lead.location or "")) }}
 
-<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+{% if note %}
+  <p role="status" class="mb-4 text-sm bg-sky-50 text-sky-900 border border-sky-200 rounded-lg px-3 py-2">ℹ {{ note }}
+    {% if deal %}<a class="ml-1 underline" href="#deal">Go to the deal ↓</a>{% endif %}</p>
+{% endif %}
+
+<div class="flex flex-col sm:flex-row gap-4 mb-6">
+{% include "fund/_lead_photo.html" %}
+<div class="flex-1 grid grid-cols-2 md:grid-cols-4 gap-3 content-start">
   <div class="bg-white rounded-xl shadow-sm p-4">
     <p class="text-xs text-slate-500">Asking</p>
     <p class="font-mono text-lg">{{ "{:,.0f}".format(lead.asking_price) }} {{ lead.currency }}</p>
@@ -25,18 +32,27 @@
     </div>
   {% else %}
     <div class="col-span-3 bg-white rounded-xl shadow-sm p-4 text-sm text-slate-500">
-      {% if valuation %}⚠ No comparable listings yet, so there's no fair value for this lead.{% else %}Not valued yet: run a scan or <code>flask --app alphadesk appraise</code>.{% endif %}
+      <p class="text-xs text-slate-500">Fair value</p>
+      {% if valuation %}<p class="font-medium text-slate-700">⚠ Fair value unknown</p>
+        <p>No comparable listings yet, so there's no fair value for this lead. The asking price is not a valuation.</p>
+      {% else %}<p class="font-medium text-slate-700">Not valued yet</p>
+        <p>Run a scan or <code>flask --app alphadesk appraise</code>.</p>{% endif %}
     </div>
   {% endif %}
+</div>
 </div>
 
 {% if (lead.attributes or {}).get("guard_flags") %}
   <p class="mb-4 text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-3 py-2">⚠ Guard flags on this listing: {{ lead.attributes.guard_flags|join(", ") }}</p>
 {% endif %}
 
+{% include "fund/_lead_value.html" %}
+
+{% include "fund/_lead_graph.html" %}
+
 {% if valuation and valuation.comparables %}
   <section class="bg-white rounded-xl shadow-sm p-4 mb-6">
-    <h2 class="font-semibold mb-1">Comparables</h2>
+    <h2 class="font-semibold mb-1">Comparables used for the fair value</h2>
     <p class="text-xs text-slate-500 mb-3">{{ valuation.method }}</p>
     <table class="w-full text-sm">
       <thead class="text-left text-slate-500 text-xs"><tr><th class="py-1">Listing</th><th class="text-right">Price</th><th class="text-right">Similarity</th></tr></thead>
@@ -53,13 +69,11 @@
   </section>
 {% endif %}
 
-{% include "fund/_deal.html" %}
+<div id="deal">{% include "fund/_deal.html" %}</div>
 
 {% if lead.sources %}
   <p class="text-sm text-slate-500 mb-6">Sources:
     {% for s in lead.sources %}{% if s.url %}<a class="underline" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}{{ ", " if not loop.last }}{% endfor %}
   </p>
 {% endif %}
-
-{{ todo("4B", "Photo and the comparables graph, drawn from " ~ url_for('fund.lead_graph', lead_id=lead.id)) }}
 {% endblock %}

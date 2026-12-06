@@ -67,13 +67,38 @@ def lead(lead_id):
     from ..agents.reader import latest_reply
 
     lead = db.session.get(Lead, lead_id) or abort(404)
+    valuation = latest_valuation(lead_id)
     deal = Deal.query.filter_by(lead_id=lead_id).order_by(Deal.id.desc()).first()
     messages = (Message.query.filter_by(deal_id=deal.id).order_by(Message.created_at, Message.id).all()
                 if deal else [])
-    return render_template("fund/lead.html", lead=lead, valuation=latest_valuation(lead_id), deal=deal,
+
+    # WP 4B: positions (0–100 %) on the price scale, worked out here so the template does no arithmetic.
+    price_scale = None
+    if valuation and valuation.confidence > 0:
+        comps = [c for c in (valuation.comparables or []) if isinstance(c.get("price"), (int, float))]
+        prices = [lead.asking_price, valuation.fair_value] + [c["price"] for c in comps]
+        lo, hi = min(prices), max(prices)
+        pad = (hi - lo) * 0.08 or abs(hi) * 0.1 or 1.0
+        lo, hi = max(0.0, lo - pad), hi + pad
+
+        def pos(price):
+            return round((price - lo) / (hi - lo) * 100, 1)
+
+        price_scale = {
+            "lo": lo, "hi": hi, "asking": pos(lead.asking_price), "fair": pos(valuation.fair_value),
+            "comps": [{**c, "pos": pos(c["price"])} for c in comps],
+            "comp_lo": pos(min(c["price"] for c in comps)) if comps else None,
+            "comp_hi": pos(max(c["price"] for c in comps)) if comps else None,
+            "gap": round(abs(valuation.fair_value - lead.asking_price), 2),
+        }
+    # Comparables the valuation used (the graph also shows similar listings dropped as outliers). None = not valued.
+    used_ids = [c.get("lead_id") for c in (valuation.comparables or [])] if valuation else None
+
+    return render_template("fund/lead.html", lead=lead, valuation=valuation, deal=deal,
                            messages=messages, readings={m.id: latest_reply(m.id) for m in messages if m.direction == "in"},
                            contact=db.session.get(Contact, lead.contact_id) if lead.contact_id else None,
-                           contacts=Contact.query.order_by(Contact.name).all(), note=request.args.get("note"))
+                           contacts=Contact.query.order_by(Contact.name).all(), note=request.args.get("note"),
+                           price_scale=price_scale, used_ids=used_ids)
 
 
 @bp.route("/leads/<int:lead_id>/pursue", methods=["POST"])

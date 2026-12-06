@@ -1,0 +1,17 @@
+{# WP 4B: the listing photo (Lead.photo_url), or a placeholder with the asset type's icon. #}
+{% set icon = {"electronics": "💻", "car": "🚗", "bike": "🏍", "property": "🏠", "business": "🏪"}.get(lead.asset_type, "📦") %}
+<figure class="sm:w-48 shrink-0 bg-white rounded-xl shadow-sm overflow-hidden">
+  {% if lead.photo_url and lead.photo_url.startswith(("https://", "http://", "/")) %}{# untrusted URL: web images only #}
+    <img src="{{ lead.photo_url }}" alt="Photo of the listing: {{ lead.title }}" loading="lazy" referrerpolicy="no-referrer"
+         class="w-full h-40 object-cover bg-slate-100"
+         onerror="this.hidden = true; this.nextElementSibling.hidden = false;">
+    <div hidden class="h-40 flex flex-col items-center justify-center text-slate-400 bg-slate-50">
+      <span class="text-4xl" aria-hidden="true">{{ icon }}</span><span class="text-xs mt-1">Photo could not load</span>
+    </div>
+    <figcaption class="px-3 py-1.5 text-[11px] text-slate-400">Photo from the listing</figcaption>
+  {% else %}
+    <div class="h-40 flex flex-col items-center justify-center text-slate-400 bg-slate-50">
+      <span class="text-4xl" aria-hidden="true">{{ icon }}</span><span class="text-xs mt-1">No photo in the listing</span>
+    </div>
+  {% endif %}
+</figure>
