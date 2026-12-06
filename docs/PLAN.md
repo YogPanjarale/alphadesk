@@ -113,21 +113,21 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | ✅ 10B (Rushil) | Closer: % of the secret lowest price captured, per persona, over 5 or more runs each | Table in results |
 | ✅ 10C (Rushil) | **Single-agent baseline**: one AI with all tools runs the same scenarios | Side-by-side table |
 | ✅ 10D (Rushil) | RAGAS faithfulness; Risk-agent rule impact; simulator before and after the playbook changed | Numbers in results |
-| 10E | Fix anything the evaluation exposes | |
+| ✅ 10E (Yog, Rushil) | Fix anything the evaluation exposes | R73 and the Ghoster fixed; results re-run |
 
 ## Phase 5 · Present (sessions 11–12)
 
 ### Session 11: polish and backup
 | WP | Build | Done when |
 |---|---|---|
-| 11A | UI polish across all pages | Clean enough to screenshot |
+| ✅ 11A (Yog, Rushil) | UI polish across all pages | Clean enough to screenshot |
 | 11B | **Record the backup demo video** (full SPEC §10) | Saved in the shared folder |
-| 11C | Screenshots for the slides; architecture diagram | In the shared folder |
+| ✅ 11C (Yog, Rushil) | Screenshots for the slides; architecture diagram | In the shared folder |
 
 ### Session 12: slides, rehearsal, submit
 | WP | Build | Done when |
 |---|---|---|
-| 12A | Slides: description, tools used, screenshots, results, the **AI tool disclosure**, and every member's **name and ID** | Deck done |
+| 12A (Yog, Rushil) | Slides: description, tools used, screenshots, results, the **AI tool disclosure**, and every member's **name and ID** | Deck done (built 7 Dec; left: names, IDs, check the disclosure) |
 | 12B | Rehearse twice: 5 members, about 1 minute each | Fits in 5 minutes |
 | 12C | Submit | Submitted before 14 December |
 

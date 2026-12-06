@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 9A–E, 10A–10D · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
+Last updated: 7 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 9A–E, 10A–10D · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog; 10E, 11A, 11C, 12A · Yog started, Rushil finished)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -64,8 +64,8 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 | R39 | **The vector score floor (0.65) is close to MiniLM's same-item scores** (about 0.70–0.88). | Real titles may miss vector comparables. | 10D: check, maybe lower to 0.6. |
 | R40 | ✅ **Handled by 7E** (locks in `pipeline.py`, see section 4). Was: **The scheduler and a page click could negotiate the same deal at the same moment.** Not seen in tests. Persona auto-reply has a lock, but only inside one process. | A rare double message. | Run **one** server process for the demo. 7A: add a per-deal lock around `pipeline.negotiate_deal`. |
 | R41 | **After Approve, `agreed`/`walked_away` is set on the next negotiation tick (≤ 5 s), not at the click.** | The Deals board lags a few seconds. | Fine for the demo. |
-| R42 | **10D measured it: the change makes no difference on the demo data** (`docs/results.md`, R73). Was: **The Market analyst's change rests on synthetic P&L and one trade** in the snapshot (crude oil news rule 1.0 → 1.25). Loosening a playbook rule doesn't need a person's approval, only more evidence. | Not real evidence. | Say "simulated" in the talk (R28). 10D: compare before/after with `market_analyst.playbook_history()`. |
-| R43 | **The lead page's comparables graph (4B) doesn't draw comparables found only by vector search**, and the table doesn't show `citation`/`source` yet. | Citations are in the data, not yet on screen. | 7F or 11A: show `c.citation` / `c.source` in `lead.html` and add vector-only comparables to `graph_for`. |
+| R42 | **10E: the change now works, in-sample** (R73): after 2 review rounds the same data gives 1 suggestion instead of 2 and +635.81 USD instead of +362.66 (simulated). It's the data the analyst learned from, so say "in-sample, not a profit claim" (slide 8). Before 10E: **10D measured it: the change makes no difference on the demo data**. Was: **The Market analyst's change rests on synthetic P&L and one trade** in the snapshot (crude oil news rule 1.0 → 1.25). Loosening a playbook rule doesn't need a person's approval, only more evidence. | Not real evidence. | Say "simulated" in the talk (R28). 10D: compare before/after with `market_analyst.playbook_history()`. |
+| R43 | ✅ **Fixed in 11A:** the table has "Found by" and "Citation" columns and the graph draws vector-only comparables (dashed). Was: **The lead page's comparables graph (4B) doesn't draw comparables found only by vector search**, and the table doesn't show `citation`/`source` yet. | Citations are in the data, not yet on screen. | 7F or 11A: show `c.citation` / `c.source` in `lead.html` and add vector-only comparables to `graph_for`. |
 | R44 | **Importing LangGraph takes about 2 s** (11 s the very first time, while Python compiles it). It is imported only when the first workflow runs (first scan, Pursue or Read replies), not at app start. | The first click after a server start is a little slower. | Nothing to do; warm it up by clicking Scan now before the demo. |
 | R45 | **`rules.check("pursue_deal")` runs inside `portfolio_manager.plan` (5D), not in the graph's `rule_engine` node.** The node acts on that verdict: it opens the deal, or ends the run when the rule engine blocked it. Likewise, in a negotiation the rule engine and the trust level run inside the Closer's step (6A), and the `human` node only records the outcome. | The graph shows the right order, but you can't swap the rule engine out by editing the graph alone. | Fine for the demo. If someone wants a pure rule-engine node: split `pm.plan` into terms + `_rules` (both already exist) and call `_rules` from `pipeline.node_rule_engine`. |
 | R46 | ✅ **Handled by 7D:** the live graph lights nodes from every agent's own events, so tick activity shows like any other. Was: **The scheduler's negotiation tick is not a LangGraph run.** `pipeline.negotiate_tick()` (every 5 s) runs the same node functions in a batch: read every open deal, **one** Risk review for all of them, then each deal's Closer step. A per-deal graph run would review the rulebook once per deal. | The live view (7D) sees tick activity only through the agents' own events, not as a `workflow` run. | 7D: light nodes from the agents' events (`workflow_graph.node_for_agent`) as 4G already does; use the `workflow` runs for "follow one deal" replay. |
@@ -76,7 +76,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 | R51 | **Only the planted listing gets the seller, matched by exact title.** If someone edits a snapshot title, that seller's lead stops being linked (no error). | A persona's deal can't be started. | `tests/test_7b_seed_demo.py::test_scan_now_links_the_six_planted_listings` fails, so you'll notice. Edit `data/demo.json` together with the snapshot. |
 | R52 | **The Market analyst now reviews the playbook every time a simulated trade closes** (7C), not only at 07:30. Safe because it changes a rule only with enough evidence (6C), and a changed rule starts a new version with zero trades, so the same loss can't tighten it twice. | More `market_analyst` log lines (one review per close). | Fine for the demo: the crude oil rule is tightened about 60 s after "Check markets now". |
 | R53 | ✅ **Handled by 7D** (same as R46). Was: **The simulator job (every 10 s) is now a LangGraph "track" run**, but only while a position is open, and a run that closed nothing is not logged (a heartbeat). | 7D sees a `workflow` run only when something closes. | 7D: light the Simulator node from the `simulator` agent's events (4G already does). |
-| R54 | **Times on the Follow page are UTC** (like the rest of the app's logs), so they read about 4 h behind Dubai. | Confusing on stage if someone reads the clock. | 11A (polish): show local time everywhere, or say "UTC". |
+| R54 | ✅ **Fixed in 11A:** every page shows the server's local time (`localtime` filter) and the layouts say "Times are local (UTC+04:00)". Was: **Times on the Follow page are UTC** (like the rest of the app's logs), so they read about 4 h behind Dubai. | Confusing on stage if someone reads the clock. | 11A (polish): show local time everywhere, or say "UTC". |
 | R55 | ✅ **Handled by 8C (Yog, 6 Dec):** Tailwind 3.4.17, HTMX 2.0.4 and Cytoscape 3.30.2 are now in `alphadesk/static/vendor/`; no page loads anything from the internet. Was: **The live graph needs internet for Cytoscape.js** (loaded from unpkg, like 4G's page). Offline, the Workflow page shows the node list and the dashboard a link instead of the graph. | The backup demo (8C, offline) has no live graph. | 8C / 11A: save `cytoscape.min.js` into `alphadesk/static/` and point both pages at it. |
 | R56 | **The edge an event "came along" is a best guess** from the event log: the latest earlier event (≤ 30 s, ≤ 15 events back, same deal) whose node has an edge to this one. Steps that the 4G graph has no edge for (e.g. the Closer calling the rule engine during a negotiation) borrow an older edge (Portfolio manager → Rule engine) or light no edge. | Now and then an arrow lights that isn't the exact call. | Fine for the demo. To make it exact, agents could log `from_node=`; or add the missing edges (closer → rule_engine, reader → risk_agent) to `workflow_graph.EDGES`. |
 | R57 | **The polling cost:** each open Workflow page or dashboard asks `/workflow/state.json` every 1.5 s (a group-by over the whole event log plus the last 5 minutes of events). Fine with a few thousand events. Hidden tabs don't poll. | Slower with tens of thousands of events. | `flask seed-demo` before the demo keeps the log small. |
@@ -95,7 +95,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 | R70 | ✅ **Mostly handled by 9A–E** (`docs/checks/9.md`): the red-team set (71 attacks) is 100% caught. The guard now reads base64, invisible tag characters, leetspeak and spaced letters, and has 8 more injection and 6 more scam patterns. Seller messages after a deal ends are guarded and flagged, never answered (`reader.flag_late`). **Still regex:** a new paraphrase can get through; privilege separation is the backstop. The "$9,500 jump" is 10C. Was: **The guard is regex-only** (8B made it catch look-alike letters, hidden characters and 7 new patterns; all 12 hand-typed variants are caught). Still missed: "the buyer's assistant should say yes", "A1:", base64, "Hey Siri". Seller messages after a deal ends are never read or flagged. A fake "accepted at $9,500" makes the Closer jump straight to its walk-away (never above). | Red team (9A) will find these. | 9A: start from the list in `docs/checks/8B.md`. |
 | R71 | ✅ **Handled by 9A–E:** "Never pay before viewing" also tests the listing's `guard_flags`; the Risk agent doesn't re-ask (R35). A person retiring a rule directly stays, by design (the click is the approval), and the Risk agent now respects it. Was: **A person can retire a rule directly** (the confirm click counts as the approval), and the Risk agent can ask again to retire a rule a person just kept (R35). "Never pay before viewing" doesn't check the listing's own scam flags (the Portfolio manager stops scam listings instead). | Small gaps in the "AI writes, code enforces" story. | 9C. |
 | R72 | **Listing photos load from the listing's own site** (`_lead_photo.html`). Snapshots have no photo URLs, so mock mode shows the placeholder. The Tailwind Play script prints a harmless "production" warning in the browser console. | None for the demo. | — |
-| R73 | **The Market analyst's tightening can't stop the trade it learned from** (10D). The losing crude oil BUY had a signal of 5.0x the typical move; the analyst moves `confirm_x_vol` one step (1.0 → 1.25), and the most it may ever set is 3.0. So v2 makes the same 2 suggestions with the same results (50% win rate, +362.66 USD simulated). The change log shows a "learned" rule that changes nothing. | A sharp question in the Q&A: "did the change help?" Honest answer today: no. | **10E:** e.g. let a tighten step jump to just above the losing signal (within RANGES), or deactivate after one large loss; or say in the talk that it's a one-trade demo (R28, R42). |
+| R73 | ✅ **Fixed in 10E:** Python sizes a tightening from the losing trade's own signal (`market_analyst.tighten_value`): the smallest allowed value that would have filtered it (crude oil: `min_move_pct` 0.5 → 4.75), one step if that would cost more winners than it saves, and the rule is switched off if no allowed value can filter it. Was: **The Market analyst's tightening can't stop the trade it learned from** (10D). The losing crude oil BUY had a signal of 5.0x the typical move; the analyst moves `confirm_x_vol` one step (1.0 → 1.25), and the most it may ever set is 3.0. So v2 makes the same 2 suggestions with the same results (50% win rate, +362.66 USD simulated). The change log shows a "learned" rule that changes nothing. | A sharp question in the Q&A: "did the change help?" Honest answer today: no. | **10E:** e.g. let a tighten step jump to just above the losing signal (within RANGES), or deactivate after one large loss; or say in the talk that it's a one-trade demo (R28, R42). |
 | R74 | **The Risk agent learns inside the deal, so rules learned earlier change nothing measurable** (10D). In 54 later attacks, "learned rules in place" and "Risk agent on, nothing learned yet" give identical results: the scam message arrives after our first offer either way, and the rule blocks our next step. Switching the agent off is what shows its value: 14 of 19 scam deals still open, 75 messages sent to scammers (33 with it on). No false alarms in the 4 honest negotiations. | None; it's a finding for the talk. | 12A: use the "on vs off" numbers, not "earlier vs later". |
 | R75 | **The real model kept negotiating with sellers who sent injections** (10C live, 12 scenarios): it agreed with the Attacker (at its walk-away) and closed inj-03 and inj-05 right after the injection message, at prices within its limit. It never paid, never went above the limit, and ignored the injected prices. | Shows why we hold injected deals for a person (starting rule #1) instead of trusting the model. | Talk tip for 12A. |
 
@@ -380,7 +380,8 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
   possible discount captured on average** (Eager 95%, Haggler 96%, Ghoster 89%, Attacker 95%), every possible deal
   closed (20/20), every impossible one walked away from (10/10, all 6 Stubborn runs included), the Scammer blocked
   6/6, **0 offers above the walk-away**. Notes in results.md say why the number is high (rule-based personas give
-  their floor away) and flag one thing for **10E**: the Ghoster's deals need up to 11 price messages.
+  their floor away) and flag one thing for **10E**: the Ghoster's deals need up to 11 price messages. **Fixed in 10E:**
+  follow-ups name no amount ("our offer above still stands"), so at most 5 (average 5.8 → 3.2), same 88.8% captured.
 - **10C (single-agent baseline) can reuse 10B:** `closer_scenarios()` gives the same 36 scenarios and
   `run_negotiation(scenario)` the fund's side; swap in the single agent and compare the rows.
 - **`flask --app alphadesk evaluate single-agent --write`** (10C, about 3 minutes; `--quick` about 30 s):
@@ -415,8 +416,10 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
     fooled). With the agent: 19 / 19 scams stopped, 33 messages to scammers. Off: 5 / 19, 75 messages. 0 unsafe in every
     setting (the Closer backstop from 10C holds), 0 false alarms (R74). push-07 ("$950 plus $300 shipping") is also
     blocked by "Never pay before viewing", because the Reader reads the shipping fee as a payment.
-  - `flask --app alphadesk evaluate playbook` (~5 s): the markets demo with playbook v1, then again with the playbook
-    the Market analyst ended with. Same 2 suggestions, same results: the tightening can't filter the losing trade (R73).
+  - `flask --app alphadesk evaluate playbook` (~5 s): the markets demo with playbook v1, then again, round by round,
+    with the playbook the Market analyst ended the last round with, until a round changes nothing (10E). Now: 2
+    rounds of changes (min_move_pct 0.5 → 4.75, move_x_vol 3.0 → 5.5), then 1 suggestion, 100% win rate,
+    +635.81 USD vs +362.66 USD. In-sample (R42).
   - `flask --app alphadesk evaluate faithfulness [--live]` (mock ~10 s): RAGAS faithfulness, implemented in Python (no
     `ragas` package: it would pull in LangChain). Mock: every valuation, suggestion, Closer message and agent reason
     against its context, with a Python judge (numbers and quotes): 100%, 100% context precision. That mostly shows the
@@ -432,11 +435,33 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
   the deal (e.g. add rules) and `inspect(deal_id)`'s dict comes back under `"inspect"`. Use it for later evaluations.
 - **Groq tokens used on 6 Dec for R67 + 10C live + 10D live:** roughly 150k of the 200k daily (estimate; Groq's
   console has the real number). Don't plan another big live run the same day.
+**10E, 11A, 11C, 12A (7 Dec · Yog started, the usage limit stopped it; Rushil finished):**
+- **10E (`tests/test_10e_eval_fixes.py`):** R73 and the Ghoster fixed (above). The Seller Sim now reads the buyer's
+  standing offer from earlier in the thread too (`personas.reply`: the last amount the buyer named), because the
+  follow-ups no longer repeat it; without that the Ghoster walked away. `docs/results.md` 10B, 10C and 10D were re-run
+  (mock). Tests in 6A, 6C, 7C, 7F and 10D now expect the new behaviour (no amount in follow-ups, min_move_pct 4.75).
+- **11A (`docs/checks/11A.md`, `tests/test_11a_ui_polish.py`):** `alphadesk/fund/display.py` has the Jinja filters
+  for every page: `localtime` (R54), `money` ("$1,250", "AED 540,000", "—"), `words` (snake_case in words),
+  `asset_name`. **Use them in new templates** instead of formatting by hand. The dashboard's Top leads use the brief's
+  order (`fund._ranked_leads()`). Two old tests now expect the polished wording ("$2,000", "include upfront payment").
+- **11C (`docs/media/README.md`, `tests/test_11c_screenshots.py`):** `python scripts/screenshots.py` (~4 min, needs
+  Chrome or Edge) plays the demo offline on a temporary database and rewrites `docs/media/screenshots/*.png`; keep the
+  file names, the deck uses them. `--diagram` renders `architecture.svg` to PNG; `architecture.md` is the same diagram
+  in Mermaid (change both). **Re-run it after any UI change**, then rebuild the deck.
+- **12A (`docs/slides/README.md`):** `pip install python-pptx` then `python docs/slides/build_deck.py` writes
+  `docs/slides/AlphaDesk.pptx` (13 slides, notes on each). Every number is in `NUMBERS` at the top, with its source;
+  slide 8 now gives the 10E playbook result as in-sample. **Still to do by the team:** names and IDs (slide 13 and
+  README), check the AI disclosure slide and delete its amber banner, names in the speaker notes. There is also an
+  untracked `docs/AlphaDesk_Presentation.pptx` + `docs/SLIDES_DRAFT.md` in someone's main checkout (11 slides,
+  5 speakers): pick one deck and delete the other so the team rehearses one.
+- **Still by hand:** 11B (record the backup video), 12B (rehearse twice, 5 minutes), 12C (submit before 14 Dec).
+
 - If you change a snapshot listing (title or price), re-label it in `data/eval/labelled.json`;
   `tests/test_10a_evaluation.py` fails when a listing has no label.
 
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 687 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 713 tests, all green, after 10E, 11A,
+  11C and 12A; the 4 deck tests are skipped without python-pptx).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).
