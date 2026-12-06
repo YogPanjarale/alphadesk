@@ -18,13 +18,21 @@ v1 method (R4 is still open; this follows R3: we have no sold prices, so we use 
      where spread = standard deviation / mean of the comparable prices. No comparables -> confidence 0,
      fair value = asking price, discount 0.
 
-The vector DB (WP 6E) can add comparables later through `extra_comparables`.
+Vector DB (WP 6E, alphadesk/vectors.py): the lead's guard-cleaned text is searched in the `listings`
+collection (same asset type and currency, never scam/injection-flagged, cosine score >= VECTOR_MIN_SCORE).
+  - A hit the attribute rules can judge (both listings have the key attributes, KEY_ATTRS) is only a
+    confirmation: the knowledge graph stays the authority, so a different model is never a comparable.
+  - A hit they can't judge (a listing without those attributes) becomes an extra comparable through
+    `extra_comparables`, with similarity = score x VECTOR_WEIGHT.
+Every comparable cites its source id: `{"lead_id", "title", "price", "similarity", "citation": "lead:12",
+"source": "graph" | "vector" | "graph+vector"}`. With the vector DB empty or off, nothing changes.
 """
 import re
 import statistics
 
 import networkx as nx
 
+from .. import vectors
 from ..models import Lead, Valuation, db, log
 
 AGENT = "appraiser"
@@ -33,6 +41,12 @@ MAX_COMPARABLES = 8
 OUTLIER_LOW, OUTLIER_HIGH = 0.5, 1.5  # x median of the comparables
 FULL_CONFIDENCE_AT = 5  # comparables
 UNTRUSTED_FLAGS = {"scam", "injection"}
+VECTOR_K = 12  # listings asked from the vector DB per lead
+VECTOR_MIN_SCORE = 0.65  # cosine similarity floor for a vector hit
+VECTOR_WEIGHT = 0.8  # a text-only match counts at most 0.8 (like the title fallback in similarity())
+# The attributes similarity() needs to judge two listings of a type. Missing on either side = text only.
+KEY_ATTRS = {"electronics": ("model",), "car": ("make", "model"), "bike": ("make", "model"),
+             "property": ("area",), "business": ("category",), "other": ("category", "brand", "model")}
 
 # Attributes that become knowledge-graph nodes, per asset type.
 GRAPH_ATTRS = {
@@ -51,18 +65,24 @@ SIZE_ATTR = {"property": "size_sqft", "business": "annual_net_profit_aed"}
 def appraise(lead: Lead) -> Valuation:
     """Value one saved lead. Adds the Valuation to the session (not committed) and logs it."""
     graph = build_graph(lead.asset_type, lead.currency, include=lead)
-    comps = comparables(graph, lead)
+    matches = vector_matches(lead)
+    extra = [(c, round(score * VECTOR_WEIGHT, 3)) for c, score in matches if not _rules_apply(lead, c)]
+    comps = comparables(graph, lead, extra_comparables=extra)
     valuation = _value(lead, comps)
+    _cite(valuation, graph, lead, matches)
     db.session.add(valuation)
     db.session.flush()
+    citations = [c["citation"] for c in valuation.comparables]
     log(AGENT, f"Valued {lead.title[:60]}: fair {valuation.fair_value:,.0f} {lead.currency}, "
         f"{valuation.discount_pct:+.1f}% vs asking, confidence {valuation.confidence:.2f}",
-        lead_id=lead.id, valuation_id=valuation.id, comparables=len(comps), method=valuation.method)
+        lead_id=lead.id, valuation_id=valuation.id, comparables=len(comps), method=valuation.method,
+        citations=citations, vector_matches=[f"lead:{c.id}" for c, _ in matches])
     return valuation
 
 
 def appraise_many(leads: list[Lead]) -> list[Valuation]:
-    """Value several leads (e.g. after a scan) and commit."""
+    """Value several leads (e.g. after a scan) and commit. Indexes new listings in the vector DB first."""
+    vectors.sync("listings")
     valuations = [appraise(lead) for lead in leads]
     db.session.commit()
     return valuations
@@ -185,6 +205,46 @@ def build_graph(asset_type: str, currency: str | None, include: Lead | None = No
             if s is not None and s >= MIN_SIMILARITY:
                 g.add_edge(_node(a), _node(b), kind="similar", weight=s)
     return g
+
+
+# ---------- vector DB (WP 6E) ----------
+
+def _rules_apply(a: Lead, b: Lead) -> bool:
+    """True when similarity() can judge the pair from attributes (then it, not the text, decides)."""
+    keys = KEY_ATTRS.get(a.asset_type)
+    return bool(keys) and all((x.attributes or {}).get(k) for x in (a, b) for k in keys)
+
+
+def vector_matches(lead: Lead) -> list[tuple[Lead, float]]:
+    """Saved listings the vector DB finds similar to this one: same asset type and currency, not flagged,
+    score >= VECTOR_MIN_SCORE. (lead, cosine score), best first. [] when the vector DB is empty or off."""
+    currency = lead.currency or "USD"
+    hits = vectors.search("listings", vectors.listing_text(lead), k=VECTOR_K,
+                          where={"asset_type": lead.asset_type, "currency": currency, "untrusted": False})
+    found = []
+    for hit in hits:
+        if hit.score < VECTOR_MIN_SCORE or hit.row_id == lead.id:
+            continue
+        other = db.session.get(Lead, hit.row_id)
+        if (other is None or other is lead or other.asset_type != lead.asset_type
+                or (other.currency or "USD") != currency or not _trusted(other)):
+            continue  # the index is older than the row, or the row is flagged: the database decides
+        found.append((other, hit.score))
+    return found
+
+
+def _cite(valuation: Valuation, graph: nx.Graph, lead: Lead, matches: list[tuple[Lead, float]]) -> None:
+    """Add each comparable's source id and where it was found (knowledge graph, vector search or both)."""
+    node = _node(lead)
+    in_graph = ({graph.nodes[n].get("lead_id") for n in graph.neighbors(node)
+                 if graph.edges[node, n].get("kind") == "similar"} if node in graph else set())
+    in_vector = {c.id for c, _ in matches}
+    for comp in valuation.comparables:
+        lid = comp["lead_id"]
+        comp["citation"] = f"lead:{lid}"
+        comp["source"] = "+".join(name for name, ids in (("graph", in_graph), ("vector", in_vector)) if lid in ids)
+    if any(lid in in_vector for lid in (c["lead_id"] for c in valuation.comparables)):
+        valuation.method = f"{valuation.method} + vector search"[:200]
 
 
 def comparables(graph: nx.Graph, lead: Lead, extra_comparables: list[tuple[Lead, float]] = ()) -> list[tuple[Lead, float]]:

@@ -8,7 +8,7 @@ pytest>=8
 openai>=1.40            # LLM via Groq / Gemini OpenAI-compatible endpoints (session 3)
 apscheduler>=3.10,<4       # morning scan + daily market review (WP 3A)
 networkx>=3.2           # comparables graph (WP 3B)
-# chromadb>=0.5           # vector DB (WP 6E)
+chromadb>=0.5           # vector DB (WP 6E); real embedding = its built-in all-MiniLM-L6-v2 (ONNX, ~80 MB once)
 # sentence-transformers>=3.0
 # langgraph>=0.2          # agent workflow (WP 7A)
 # ragas>=0.2              # evaluation (WP 10D)

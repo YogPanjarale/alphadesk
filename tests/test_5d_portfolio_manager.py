@@ -139,13 +139,13 @@ def test_usd_item_over_the_per_deal_max_after_conversion_is_passed(app):
 
 def test_asset_type_share_and_total_budget_are_checked(app):
     c = seller()
-    for i in range(2):  # two open flat deals: 2 x AED 589,000 of property's 60% share (AED 1,200,000)
+    for i in range(2):  # two open flat deals: 2 x AED 500,000 of property's 55% share (AED 1,100,000, D7)
         flat = lead_with(620_000, 1_000_000, currency="AED", asset_type="property", title=f"Flat {i}")
-        db.session.add(Deal(lead_id=flat.id, contact_id=c.id, opening_offer=496_000, walk_away_price=589_000))
+        db.session.add(Deal(lead_id=flat.id, contact_id=c.id, opening_offer=420_000, walk_away_price=500_000))
     db.session.commit()
     third = lead_with(620_000, 1_000_000, currency="AED", asset_type="property", title="Flat 3")
     assert pm.plan_deal(third, latest_valuation(third.id)) is None
-    assert any("60% share" in r for r in pass_reasons())
+    assert any("55% share" in r for r in pass_reasons())
     # a walked-away deal frees its money
     Deal.query.first().stage = "walked_away"
     db.session.commit()

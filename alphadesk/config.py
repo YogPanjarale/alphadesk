@@ -44,9 +44,15 @@ DEFAULT_SETTINGS = {
         "currency": "AED",
         "total_budget": 2_000_000,
         "max_per_deal": 750_000,
-        "max_share_pct": {"property": 60, "business": 20, "marketplace": 10, "markets": 10},
+        # D7 (6 Dec 2026): cars and bikes get their own "vehicles" share. Each share is a cap on that bucket,
+        # so they may add up to more than 100%; the total budget still caps everything.
+        "max_share_pct": {"property": 55, "business": 20, "vehicles": 15, "marketplace": 5, "markets": 10},
         "sim_starting_cash": 100_000,  # always USD: markets are quoted in USD
         "sim_daily_loss_stop_pct": 3,
     },
     "watchlist": ["gold", "silver", "copper", "crude oil", "natural gas"],
+    # Seller Sim (WP 6D): AI personas answer by themselves a few seconds after a fund message, unless a
+    # teammate took the contact over (Contact.human_takeover) or this is switched off.
+    "seller_auto_reply": True,
+    "seller_reply_delay_seconds": [5, 10],  # wait a random time in this range (real seconds)
 }

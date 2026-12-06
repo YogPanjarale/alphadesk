@@ -22,6 +22,10 @@ def create_app(config: dict | None = None) -> Flask:
 
     market_data.register_cli(app)
 
+    from . import vectors  # WP 6E: `flask --app alphadesk index` builds the vector search index
+
+    vectors.register_cli(app)
+
     from . import scheduler  # WP 3A: morning scan at the time in Settings
 
     scheduler.init_app(app)
