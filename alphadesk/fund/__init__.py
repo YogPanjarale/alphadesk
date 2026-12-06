@@ -444,8 +444,35 @@ def update_positions():
 
 @bp.route("/workflow")
 def workflow():
-    """Node graph of the multi-agent system (Cytoscape.js). Static in WP 4G, live in WP 7D."""
-    return render_template("fund/workflow.html")
+    """Node graph of the multi-agent system (Cytoscape.js). Static in WP 4G, live in WP 7D.
+    The nodes and edges come from alphadesk/workflow_graph.py; the page fetches /workflow/graph.json."""
+    from .. import workflow_graph as wg
+
+    counts = wg.event_counts()
+    return render_template("fund/workflow.html", kinds=wg.KINDS, unmapped=counts.pop("_unmapped"),
+                           nodes=[dict(wg.node_info(n), event_count=counts[n.id]) for n in wg.NODES],
+                           edge_count=len(wg.EDGES), focus=request.args.get("node"))
+
+
+@bp.route("/workflow/graph.json")
+def workflow_graph_json():
+    """Cytoscape.js elements for the workflow graph (WP 4G). WP 7D can add node states to the same ids."""
+    from .. import workflow_graph as wg
+
+    return jsonify({"elements": wg.elements(), "kinds": wg.KINDS})
+
+
+@bp.route("/workflow/nodes/<node_id>/events")
+def workflow_node_events(node_id):
+    """HTMX partial: the side panel for one node, polled every few seconds (WP 4G)."""
+    from .. import workflow_graph as wg
+
+    node = wg.NODE_BY_ID.get(node_id) or abort(404)
+    events, total = wg.events_for(node_id, limit=max(1, min(request.args.get("limit", 15, type=int), 100)))
+    incoming = [(wg.NODE_BY_ID[e.source], e) for e in wg.EDGES if e.target == node_id]
+    outgoing = [(wg.NODE_BY_ID[e.target], e) for e in wg.EDGES if e.source == node_id]
+    return render_template("fund/_workflow_node.html", node=wg.node_info(node), kind=wg.KINDS[node.kind],
+                           events=events, total=total, incoming=incoming, outgoing=outgoing)
 
 
 @bp.route("/rulebook")
