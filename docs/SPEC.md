@@ -31,7 +31,7 @@ No agent ever acts alone. Rules written by an AI and enforced by code can veto a
 | 12 | Evaluation | The measures in §9 |
 | 13 | Timeline | **12 sessions**, finishing before 14 December (see PLAN.md) |
 | 14 | Visuals | The **Dashboard is the home screen**. A separate **Workflow** page draws the multi-agent system as a live node graph (Cytoscape.js), and a compact version sits on the dashboard. |
-| 15 | LLM | **Groq** (Llama 3.3 70B), through `llm.py` |
+| 15 | LLM | **Groq**, model **`openai/gpt-oss-120b`** (set in `.env` as `LLM_MODEL`), through `llm.py`. Llama 3.3 70B was the first choice, but Groq no longer offers it to our key (404, found in 8A, 6 Dec 2026). Free tier: about 8,000 tokens a minute and 200,000 a day; one full demo run uses about 21,000. |
 | 16 | Market | **Mixed**: property, cars, bikes and local businesses in **Dubai (AED)**; electronics, "other" and markets **global (USD)**. **Bikes = motorbikes.** **Other** = luxury watches, designer bags and jewellery, collectibles and art. |
 | 17 | Name | **AlphaDesk** |
 | 18 | Git | One branch per work package (e.g. `wp-2c-channel`), **self-merge** to `main` once `pytest` passes |
