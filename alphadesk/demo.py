@@ -59,7 +59,15 @@ def _clear_vectors() -> str:
 
 
 def reset(scan: bool = False) -> dict:
-    """Wipe and load the demo start. Returns a summary for the CLI and the Settings page."""
+    """Wipe and load the demo start. Returns a summary for the CLI and the Settings page.
+    WP 7E: holds the pipeline's locks, so a scheduler job can't run halfway through a reset (R49)."""
+    from . import pipeline
+
+    with pipeline.SCAN_LOCK, pipeline.NEGOTIATION_LOCK, pipeline.MARKETS_LOCK:
+        return _reset(scan)
+
+
+def _reset(scan: bool) -> dict:
     from . import market_data
     from .agents.market_watcher import seed_playbook
     from .rules import seed_rulebook

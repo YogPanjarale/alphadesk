@@ -76,9 +76,18 @@ def _set_takeover(contact: Contact, on: bool, why: str = "") -> None:
     db.session.commit()
 
 
+def _score(contact_id: int):
+    """WP 7E: the fund's score on this seller's agreed deal (SPEC §10 scene 1:30). Seller side: uses the secret."""
+    from ..models import Deal
+    from ..scoring import deal_score
+
+    deal_id = _deal_id(contact_id)
+    return deal_score(db.session.get(Deal, deal_id)) if deal_id else None
+
+
 def _messages_partial(contact: Contact):
     return render_template("seller/_messages.html", contact=contact, messages=_thread(contact.id),
-                           auto=auto_reply_status(contact))
+                           auto=auto_reply_status(contact), score=_score(contact.id))
 
 
 def _back(contact: Contact | None = None):
@@ -126,7 +135,7 @@ def thread(contact_id):
     contact = db.session.get(Contact, contact_id) or abort(404)
     _mark_fund_messages_read(contact_id)
     messages = _thread(contact_id)
-    return render_template("seller/thread.html", contact=contact, messages=messages,
+    return render_template("seller/thread.html", contact=contact, messages=messages, score=_score(contact_id),
                            reply_subject=_reply_subject(messages), ai=request.args.get("ai"),
                            auto=auto_reply_status(contact), auto_on=auto_reply_on(),
                            ai_in_control=_ai_in_control(contact))

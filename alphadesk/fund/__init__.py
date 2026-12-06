@@ -221,9 +221,9 @@ def read_replies(deal_id):
 @bp.route("/risk/review", methods=["POST"])
 def risk_review():
     """Run the Risk agent now (WP 5C). The rulebook page (5B) has the button; the scheduler runs it daily."""
-    from ..agents.risk_agent import review
+    from ..pipeline import risk_review
 
-    rules = review()
+    rules = risk_review()  # WP 7E: one at a time with negotiations
     active = sum(r.status == "active" for r in rules)
     note = (f"The Risk agent wrote {active} active rule{'s' if active != 1 else ''} and "
             f"{len(rules) - active} change{'s' if len(rules) - active != 1 else ''} waiting for approval."
@@ -552,12 +552,10 @@ def suggestion_trail_json(suggestion_id):
 def review_playbook_now():
     """The "Review playbook now" button (WP 6C): the Market analyst judges the simulator's closed trades and
     may save new playbook versions (logged in the change log). Positions are updated first, so fresh closes count."""
-    from .. import simulator
-    from ..agents.market_analyst import review_playbook
+    from ..pipeline import review_playbook, track_markets
 
-    simulator.update_positions()
-    db.session.commit()
-    changed = review_playbook()
+    tracked = track_markets()  # fresh closes first, reviewed at once (WP 7C); one at a time (WP 7E)
+    changed = tracked["changes"] + ([] if tracked["closed"] else review_playbook())
     return redirect(url_for("fund.markets", reviewed=len(changed)) + "#playbook")
 
 

@@ -71,10 +71,10 @@ def sim_job(app) -> None:
 
 def risk_job(app) -> int:
     """The daily Risk agent review (WP 5C). Returns the number of rules it created or proposed."""
-    from .agents.risk_agent import review
+    from .pipeline import risk_review
 
     with app.app_context():
-        return len(review())
+        return len(risk_review())  # WP 7E: one at a time with negotiations
 
 
 def _call_if_built(app, module: str, name: str):
@@ -103,7 +103,7 @@ def seller_job(app):
 
 def playbook_job(app):
     """WP 6C: the Market analyst reviews simulator results and updates the playbook."""
-    return _call_if_built(app, ".agents.market_analyst", "review_playbook")
+    return _call_if_built(app, ".pipeline", "review_playbook")  # WP 7E: one at a time with the markets flow
 
 
 def _schedule_text(app) -> str | None:

@@ -37,3 +37,13 @@
   </div>
 {% endif %}
 {% include "seller/_typing.html" %}
+{# WP 7E (SPEC §10 scene 1:30): the score once the deal is agreed. Seller side only: it uses the secret price. #}
+{% if score %}
+  {% set cur = "$" if score.currency == "USD" else score.currency ~ " " %}
+  <div class="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-score>
+    <p class="font-semibold">🏁 Deal agreed at {{ cur }}{{ "{:,.0f}".format(score.agreed) }}: the fund captured {{ "%g"|format(score.pct) }}% of the possible discount</p>
+    <p class="text-xs mt-1">Asking {{ cur }}{{ "{:,.0f}".format(score.asking) }} · seller's secret lowest {{ cur }}{{ "{:,.0f}".format(score.secret) }}
+      · the most anyone could save: {{ cur }}{{ "{:,.0f}".format(score.possible) }} · the fund saved {{ cur }}{{ "{:,.0f}".format(score.saved) }}.
+      The fund's agents never saw the secret price.</p>
+  </div>
+{% endif %}

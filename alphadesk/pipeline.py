@@ -9,6 +9,8 @@ negotiate_tick: every open deal: Reader -> Risk agent -> Closer (answer / follow
               level -> deal stage (WP 6A). Run by the scheduler every 5 s; negotiate_deal(deal) does one deal
               (the lead page's "Read new replies").
 """
+import functools
+import threading
 from datetime import datetime, timezone
 
 from .agents.appraiser import appraise, appraise_many, latest_valuation
@@ -18,6 +20,28 @@ from .models import Contact, Deal, Event, Lead, Message, Suggestion, db, log
 PM = "portfolio_manager"  # pipeline decisions about pursuing are logged under the Portfolio manager
 
 
+# ---------- one at a time (WP 7E, R40) ----------
+# The scheduler's jobs run in their own threads, next to page clicks. These locks stop two of them working on
+# the same thing at once in this process: a double-clicked Scan now, the 5 s negotiation tick and a "Read new
+# replies" click answering the same reply twice, a double-clicked Pursue opening two deals, or the 10 s
+# simulator job and "Check markets now" closing the same position twice. They are re-entrant, and always taken
+# in the order scan -> negotiation -> markets (demo.reset takes all three), so they can't deadlock.
+SCAN_LOCK = threading.RLock()
+NEGOTIATION_LOCK = threading.RLock()
+MARKETS_LOCK = threading.RLock()
+
+
+def _one_at_a_time(lock):
+    def wrap(fn):
+        @functools.wraps(fn)
+        def inner(*args, **kwargs):
+            with lock:
+                return fn(*args, **kwargs)
+        return inner
+    return wrap
+
+
+@_one_at_a_time(SCAN_LOCK)
 def morning_scan(asset_types: list[str] | None = None) -> list[Lead]:
     """Scan, save and value new leads, then let the Portfolio manager pick (and, at trust level >= 2,
     pursue) the best ones. Returns the new leads, best first. Runs the workflow graph: scout -> appraiser ->
@@ -80,6 +104,7 @@ def auto_pursue(limit: int | None = None) -> list[Deal]:
     return deals
 
 
+@_one_at_a_time(NEGOTIATION_LOCK)
 def start_deal(lead: Lead, contact: Contact | None = None) -> tuple[Deal | None, Message | None, str]:
     """Open a deal for a lead and draft the opening message. Commits. Returns (deal, message, note).
     This is the Pursue button: it runs the workflow graph appraiser -> portfolio_manager -> rule_engine ->
@@ -324,6 +349,7 @@ def _safe_step(deal_id: int) -> tuple[Message | None, str]:
         return None, "The Closer's step failed; nothing was sent."
 
 
+@_one_at_a_time(NEGOTIATION_LOCK)
 def negotiate_deal(deal: Deal) -> dict:
     """Read new replies, let the Risk agent review if there were any, then the Closer's next step.
     Used by the lead page's "Read new replies" button. Commits. Runs the workflow graph reader ->
@@ -335,6 +361,7 @@ def negotiate_deal(deal: Deal) -> dict:
             "note": final.get("note", "")}
 
 
+@_one_at_a_time(NEGOTIATION_LOCK)
 def negotiate_tick() -> dict:
     """The negotiation job (scheduler, every NEGOTIATION_JOB_SECONDS): for every open deal, read new seller
     replies (Reader), run the Risk agent once if anything was read, then let the Closer answer, follow up
@@ -354,6 +381,7 @@ def negotiate_tick() -> dict:
     return {"deals": len(ids), "read": read, "rules": len(rules), "messages": len(drafted)}
 
 
+@_one_at_a_time(MARKETS_LOCK)
 def market_watch(ingest: bool = True) -> list[Suggestion]:
     """Fetch the latest prices and news (unless ingest=False), then apply the playbook. Returns new suggestions.
     Live news is slow (GDELT allows one request per 5 s), so pages call it with ingest=False.
@@ -363,6 +391,7 @@ def market_watch(ingest: bool = True) -> list[Suggestion]:
     return workflow.run("markets", ingest=ingest).get("suggestions") or []
 
 
+@_one_at_a_time(MARKETS_LOCK)
 def track_markets() -> dict:
     """WP 7C, the simulator job (every 10 s) and "Update positions now": check open simulated positions; when one
     closes, the Market analyst reviews the playbook right away. Runs the workflow's "track" path, only while a
@@ -480,6 +509,24 @@ def node_reader(state: dict) -> dict:
 
 def node_risk_agent(state: dict) -> dict:
     return {"rules": _risk_review()}
+
+
+@_one_at_a_time(MARKETS_LOCK)
+def review_playbook() -> list:
+    """The Market analyst's review (6C), one at a time with the markets flow (WP 7E): the 07:30 job, the
+    "Review playbook now" button and a review after a close can't save the same change twice."""
+    from .agents.market_analyst import review_playbook as review
+
+    return review()
+
+
+@_one_at_a_time(NEGOTIATION_LOCK)
+def risk_review() -> list:
+    """The Risk agent's review (5C), one at a time with negotiations (WP 7E): the daily job and the Rulebook
+    button can't run next to a negotiation's own review and write the same rule twice."""
+    from .agents.risk_agent import review
+
+    return review()
 
 
 # ---------- the markets nodes (WP 7C) ----------

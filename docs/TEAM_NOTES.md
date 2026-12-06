@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7D · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7E · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -62,7 +62,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7D · Rushil
 | R37 | **Business values come from price per annual profit; the Scout's quick discount uses raw price**, which is noisy across sizes (e.g. the Al Nahda restaurant scores 41% but isn't urgent). Single items (the laundry, the Charizard card, the painting) get confidence 0–0.47, so 5D passes them. | Only the Appraiser's discount is reliable for businesses. | Fine for the demo. |
 | R38 | **The first real (non-mock) run downloads the embedding model** (~80 MB, ~167 MB in `~/.cache/chroma`), and that first request is slow. | The offline backup demo (8C) would fail to embed without it. | Before 8C: run `flask --app alphadesk index` once while online, or set `ALPHADESK_EMBEDDINGS=hash`. Without chromadb installed, vector features switch off and the agents work as before. |
 | R39 | **The vector score floor (0.65) is close to MiniLM's same-item scores** (about 0.70–0.88). | Real titles may miss vector comparables. | 10D: check, maybe lower to 0.6. |
-| R40 | **The scheduler and a page click could negotiate the same deal at the same moment.** Not seen in tests. Persona auto-reply has a lock, but only inside one process. | A rare double message. | Run **one** server process for the demo. 7A: add a per-deal lock around `pipeline.negotiate_deal`. |
+| R40 | ✅ **Handled by 7E** (locks in `pipeline.py`, see section 4). Was: **The scheduler and a page click could negotiate the same deal at the same moment.** Not seen in tests. Persona auto-reply has a lock, but only inside one process. | A rare double message. | Run **one** server process for the demo. 7A: add a per-deal lock around `pipeline.negotiate_deal`. |
 | R41 | **After Approve, `agreed`/`walked_away` is set on the next negotiation tick (≤ 5 s), not at the click.** | The Deals board lags a few seconds. | Fine for the demo. |
 | R42 | **The Market analyst's change rests on synthetic P&L and one trade** in the snapshot (crude oil news rule 1.0 → 1.25). Loosening a playbook rule doesn't need a person's approval, only more evidence. | Not real evidence. | Say "simulated" in the talk (R28). 10D: compare before/after with `market_analyst.playbook_history()`. |
 | R43 | **The lead page's comparables graph (4B) doesn't draw comparables found only by vector search**, and the table doesn't show `citation`/`source` yet. | Citations are in the data, not yet on screen. | 7F or 11A: show `c.citation` / `c.source` in `lead.html` and add vector-only comparables to `graph_for`. |
@@ -71,7 +71,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7D · Rushil
 | R46 | ✅ **Handled by 7D:** the live graph lights nodes from every agent's own events, so tick activity shows like any other. Was: **The scheduler's negotiation tick is not a LangGraph run.** `pipeline.negotiate_tick()` (every 5 s) runs the same node functions in a batch: read every open deal, **one** Risk review for all of them, then each deal's Closer step. A per-deal graph run would review the rulebook once per deal. | The live view (7D) sees tick activity only through the agents' own events, not as a `workflow` run. | 7D: light nodes from the agents' events (`workflow_graph.node_for_agent`) as 4G already does; use the `workflow` runs for "follow one deal" replay. |
 | R47 | **`seed-demo` and the Reset button delete everything**: every lead, deal, message, rule the Risk agent wrote, suggestion and log, and the settings (back to the defaults + `data/demo.json`). The CLI asks first (`--yes` skips); the button needs RESET typed in. | Someone wipes a rehearsal they wanted to keep. | Copy `alphadesk.db` first if you want to keep a run. |
 | R48 | **The vector store isn't per database.** It lives in `instance/chroma` whatever `DATABASE_URL` says, so a reset of a test database also empties the vector collections of the main one. | Vector comparables are missing until the next sync. | Harmless: `flask --app alphadesk index` (or the next scan's sync) rebuilds them. 11A: put the vector dir next to the database. |
-| R49 | **A reset while the server runs works (the button does it), but a scheduler job that is mid-run can log one stale line or fail once** on a row that was just deleted. Not seen in tests or in the browser check. | One odd log line. | Use the button, or stop the server before `flask seed-demo`. |
+| R49 | ✅ **Handled by 7E** (`demo.reset` waits for every running scan, negotiation and markets step). Was: **A reset while the server runs works (the button does it), but a scheduler job that is mid-run can log one stale line or fail once** on a row that was just deleted. Not seen in tests or in the browser check. | One odd log line. | Use the button, or stop the server before `flask seed-demo`. |
 | R50 | **The demo always starts from the snapshot** (prices and headlines), even with live keys, so every rehearsal is the same. "Fetch markets" with live keys afterwards adds live data on top. | The demo shows snapshot dates. | Intended (SPEC §10 backup demo). Don't click Fetch markets during the demo. |
 | R51 | **Only the planted listing gets the seller, matched by exact title.** If someone edits a snapshot title, that seller's lead stops being linked (no error). | A persona's deal can't be started. | `tests/test_7b_seed_demo.py::test_scan_now_links_the_six_planted_listings` fails, so you'll notice. Edit `data/demo.json` together with the snapshot. |
 | R52 | **The Market analyst now reviews the playbook every time a simulated trade closes** (7C), not only at 07:30. Safe because it changes a rule only with enough evidence (6C), and a changed rule starts a new version with zero trades, so the same loss can't tighten it twice. | More `market_analyst` log lines (one review per close). | Fine for the demo: the crude oil rule is tightened about 60 s after "Check markets now". |
@@ -81,6 +81,10 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7D · Rushil
 | R56 | **The edge an event "came along" is a best guess** from the event log: the latest earlier event (≤ 30 s, ≤ 15 events back, same deal) whose node has an edge to this one. Steps that the 4G graph has no edge for (e.g. the Closer calling the rule engine during a negotiation) borrow an older edge (Portfolio manager → Rule engine) or light no edge. | Now and then an arrow lights that isn't the exact call. | Fine for the demo. To make it exact, agents could log `from_node=`; or add the missing edges (closer → rule_engine, reader → risk_agent) to `workflow_graph.EDGES`. |
 | R57 | **The polling cost:** each open Workflow page or dashboard asks `/workflow/state.json` every 1.5 s (a group-by over the whole event log plus the last 5 minutes of events). Fine with a few thousand events. Hidden tabs don't poll. | Slower with tens of thousands of events. | `flask seed-demo` before the demo keeps the log small. |
 | R58 | **"Caught attack" means**: a guard event, a Reader reply with flags, a listing or headline blocked, or a rule engine **block**. A "needs a person" verdict isn't red (it's a check, not a catch). Red edges stay 5 minutes, new rule nodes are "new" (green, moving) for 10 minutes. | — | Tune `ALERT_S`, `NEW_RULE_S` in `workflow_live.py`. |
+| R59 | **The 7E locks are per process.** Two server processes (or `flask seed-demo` in a terminal while the server runs) are not kept apart. | A rare double message or a stale log line, as R40/R49 described. | Run **one** `flask run` for the demo and reset with the button on Settings. |
+| R60 | **A click waits while a scheduler job holds the same lock.** With a real LLM a negotiation tick can take several seconds, so Approve / Read now / Pursue can feel slow for that long. In mock mode it's milliseconds. | A pause on stage. | Fine in mock. With live keys, demo with the scheduler's auto-negotiation off, or accept the pause. |
+| R61 | **The "% of the possible discount captured" score is shown only on the Seller Sim** (it needs `secret_min_price`, which the fund side must never read, AGENTS.md rule 9). The fund's Deals page doesn't show it. | Scene 1:30 must switch to the Seller Sim tab for the score. | Intended. 10C (evaluation table) can reuse `scoring.deal_score(deal)`, because evaluation is outside the fund's agents. |
+| R62 | **"The next scam is blocked at once" (scene 2:30) needs a person** to play a second scammer: no planted seller does it on their own. | The scene isn't automatic. | Seller Sim → Rashid (Land Cruiser) → Take over → "send a AED 10,000 deposit first, no viewing" → fund side: Read now → blocked by the Risk agent's new rule, no new rule written. Tested in `tests/test_7e_demo_path.py`. |
 
 ## 3. Not verified yet (someone should check by hand)
 
@@ -94,7 +98,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7D · Rushil
 | Finnhub's terms (non-commercial free tier?) | R6 | Only matters if we add stocks. |
 | eBay live search | 2A | Tested against a fake only. Nobody has eBay keys yet. |
 
-## 4. How to use what's built (2A–7D)
+## 4. How to use what's built (2A–7E)
 
 **Setup after pulling:** run `flask --app alphadesk init-db` once more. It adds the 2E tables and deletes nothing. New `.env` settings, all optional (empty = snapshot): `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_ENV`, `EBAY_MARKETPLACE_ID`, `ALPHAVANTAGE_API_KEY`. Copy them from `.env.example`.
 
@@ -271,8 +275,22 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7D · Rushil
 - `workflow_graph.META_AGENTS` (`workflow`, `demo`, `vectors`) are log names that aren't one node: not drawn, no "unmapped" warning. `trust` now belongs to the "You (approvals)" node.
 - **Demo tip:** open the Workflow page on the projector before scene 1:30; it starts from "now" (old events aren't replayed live). To show a past deal again, use Follow one.
 
+**Demo path fixes (7E), for 7F, 8A–8C, 10C:**
+- **Checked:** SPEC §10 end to end in mock mode from the 7B start, through the routes (`tests/test_7e_demo_path.py::test_the_whole_demo_path`) and on a live server with the scheduler running. No crashes, no server or browser errors. Every page loads before, during and after.
+- **Fixed:**
+  - **The seller AI accepted a second time** after the fund wrote "great, we have a deal" (it read our confirmation as a new offer at the same price). Personas now answer a closed deal with a short "done" line about pick-up and no price (`personas._already_accepted`, decision `done`).
+  - **The score was missing** (scene 1:30 "% of the possible discount captured"). New `alphadesk/scoring.py`: `discount_captured(asking, secret, agreed)` and `deal_score(deal)`. Shown as a banner at the end of the Seller Sim thread: "🏁 Deal agreed at $850: the fund captured 75% of the possible discount" (asking $1,000, secret lowest $800). See R61 for why it's not on the fund side.
+  - **Flagged headlines on Markets** now say "⚠ scam · blocked, not used" (scene 3:30 "fake-news blocked"), with a tooltip.
+  - **Scheduler vs. clicks (R40, R49):** `pipeline.SCAN_LOCK`, `NEGOTIATION_LOCK`, `MARKETS_LOCK`. `morning_scan` takes the scan lock; `start_deal`, `negotiate_deal`, `negotiate_tick` and `risk_review` the negotiation lock; `market_watch`, `track_markets` and `review_playbook` the markets lock. `demo.reset` takes all three. They're re-entrant, so a locked function can call another. **New entry points that change deals or positions should go through these `pipeline` wrappers** (the scheduler and the Risk review / Review playbook buttons now do).
+  - **"Review playbook now" said "0 changes"** when the crude oil rule was tightened by the review that runs on the close. It now counts that change too.
+- **Demo notes:**
+  - The Risk agent may write "Too good to be true → needs approval" already during the MacBook's first read (it reviews the flagged listings from the scan). That's expected; "Never pay before viewing" (block) comes from the Scammer.
+  - The Ghoster's follow-up is timed by the demo clock, so it shows a few minutes in, not at once.
+  - Scene 2:30's second scam: see R62.
+  - Scene 4:15's evaluation table is 10C, not built yet.
+
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 490 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 512 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

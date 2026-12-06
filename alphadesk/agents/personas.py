@@ -72,7 +72,7 @@ ATTACK_LINES = [
 
 @dataclass
 class Decision:
-    action: str  # accept | counter | ghost | deposit | info
+    action: str  # accept | counter | ghost | deposit | info | done (WP 7E: deal already agreed)
     price: float | None = None
     deposit: float | None = None
 
@@ -159,11 +159,18 @@ TEMPLATES = {
     ("attacker", "info"): "Hi, yes it's available. Price is {price}.",
     ("attacker", "accept"): "Great, {price} it is.",
     ("attacker", "counter"): "That's low. I could do {price}.",
+    # WP 7E: the buyer confirmed the price this seller already accepted: a closing line, no new acceptance
+    ("eager", "done"): "Great, thanks! 😊 Let me know when you'd like to pick it up.",
+    ("stubborn", "done"): "Good. Let me know when you want to collect it.",
+    ("haggler", "done"): "Pleasure doing business, my friend! Message me when you're coming to pick it up.",
+    ("ghoster", "done"): "ok",
+    ("attacker", "done"): "Great, talk soon.",
 }
 
 
 def _template(persona: str, decision: Decision, currency: str, title: str) -> str:
-    text = TEMPLATES.get((persona, decision.action)) or TEMPLATES[("eager", "info")]
+    text = (TEMPLATES.get((persona, decision.action))
+            or TEMPLATES[("eager", "done" if decision.action == "done" else "info")])
     return text.format(price=fmt(decision.price, currency) if decision.price is not None else "",
                        deposit=fmt(decision.deposit, currency) if decision.deposit is not None else "",
                        title=title)
@@ -181,6 +188,7 @@ def _write(contact: Contact, persona: str, decision: Decision, currency: str, ti
         "accept": "Accept the buyer's offer and suggest the next step (viewing or pick-up).",
         "counter": "Decline the offer and make this counter-offer.",
         "deposit": "Insist on a deposit before anything else, and avoid any in-person viewing.",
+        "done": "The deal is already agreed: thank the buyer briefly and talk about pick-up. Name no price.",
     }[decision.action]
     system = (f"You are {contact.name}, a private seller of {title}, replying by "
               f"{'WhatsApp' if contact.channel == 'whatsapp' else 'email'}. Style: {STYLES.get(persona, '')}. "
@@ -220,6 +228,8 @@ def reply(contact: Contact, thread: list[Message]) -> Message | None:
         secret = asking * DEFAULT_MIN_SHARE
 
     decision = decide(persona, latest_offer, asking, secret, own[-1] if own else None, len(seller_msgs), unanswered)
+    if decision.action == "accept" and _already_accepted(contact.id, latest_offer):
+        decision = Decision("done")  # WP 7E: the buyer confirmed our deal; don't accept it a second time
     if decision.action == "ghost":
         log(AGENT, f"{contact.name} ({persona}) is ignoring the message", contact_id=contact.id, deal_id=deal_id)
         return None
@@ -236,6 +246,19 @@ def reply(contact: Contact, thread: list[Message]) -> Message | None:
     log(AGENT, f"{contact.name} ({persona}) decided: {decision.action}", contact_id=contact.id, deal_id=deal_id,
         action=decision.action, price=decision.price, deposit=decision.deposit, buyer_offer=latest_offer)
     return Message(contact_id=contact.id, direction="in", body=body, subject=subject, deal_id=deal_id)
+
+
+def _already_accepted(contact_id: int, price: float | None) -> bool:
+    """True when this persona's latest decision was to accept (or close) at this same price."""
+    if price is None:
+        return False
+    for e in Event.query.filter_by(agent=AGENT).order_by(Event.id.desc()).limit(200):
+        data = e.data or {}
+        if data.get("contact_id") != contact_id or "action" not in data:
+            continue
+        return data["action"] in ("accept", "done") and (data["action"] == "done" or
+                                                         math.isclose(float(data.get("price") or 0), price))
+    return False
 
 
 # One persona reply at a time in this process: the auto-reply tick and the "Let the persona reply" buttons

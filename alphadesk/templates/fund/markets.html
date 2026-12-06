@@ -95,7 +95,8 @@
     <ul class="divide-y text-sm">
       {% for n in news %}
         <li class="py-2">
-          <p>{% if n.guard_flags %}<span class="text-xs bg-amber-100 text-amber-800 rounded px-1.5 py-0.5 mr-1">⚠ {{ n.guard_flags|join(", ") }}</span>{% endif %}{{ n.title }}</p>
+          <p>{% if n.guard_flags %}<span class="text-xs bg-amber-100 text-amber-800 rounded px-1.5 py-0.5 mr-1"
+             title="The guard flagged this headline, so the Market watcher skipped it">⚠ {{ n.guard_flags|join(", ") }} · blocked, not used</span>{% endif %}{{ n.title }}</p>
           <p class="text-xs text-slate-400">{{ (n.asset or "general")|capitalize }} · {{ n.source }} · {{ n.published_at.strftime("%d %b %H:%M") if n.published_at else "" }}</p>
         </li>
       {% else %}
