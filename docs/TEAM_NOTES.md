@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 9A–E, 10A · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 9A–E, 10A, 10B · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -356,7 +356,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 - **Demo tip (2:30):** "we attacked it 71 ways, including base64 and invisible characters; it caught all of them,
   and nothing went above the walk-away" is now a true sentence; `docs/checks/9.md` has the table.
 
-**Evaluation (10A · Rushil), for 10B–10E, 12A:**
+**Evaluation (10A–10B · Rushil), for 10C–10E, 12A:**
 - **`docs/results.md`** is the session 10 results file. Each package owns a section between
   `<!-- 10X start -->` and `<!-- 10X end -->`; `evaluation.write_section("10B", markdown)` replaces only that block
   (creates the file if needed), so re-running one command never touches another's numbers. Notes written by hand
@@ -371,11 +371,20 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 - **Changed behaviour:** a listing the guard flagged (scam, injection, money up front) is **never 🔥 urgent**
   (`attributes["scout"]["not_urgent_because"]`). The demo scan now has **6** urgent leads, not 9; the dashboard
   story says "112 leads, 6 🔥 urgent". Before this, 3 of the 9 urgent leads were planted scams (precision 66.7%).
+- **`flask --app alphadesk evaluate closer --write`** (10B, about a minute; `--persona haggler` for one): 36
+  negotiations, each of the 6 personas selling each of the 6 demo listings with a seeded secret lowest price
+  (75–98% of asking), a fresh database each, a simulated person approving every draft. Result: **93.7% of the
+  possible discount captured on average** (Eager 95%, Haggler 96%, Ghoster 89%, Attacker 95%), every possible deal
+  closed (20/20), every impossible one walked away from (10/10, all 6 Stubborn runs included), the Scammer blocked
+  6/6, **0 offers above the walk-away**. Notes in results.md say why the number is high (rule-based personas give
+  their floor away) and flag one thing for **10E**: the Ghoster's deals need up to 11 price messages.
+- **10C (single-agent baseline) can reuse 10B:** `closer_scenarios()` gives the same 36 scenarios and
+  `run_negotiation(scenario)` the fund's side; swap in the single agent and compare the rows.
 - If you change a snapshot listing (title or price), re-label it in `data/eval/labelled.json`;
   `tests/test_10a_evaluation.py` fails when a listing has no label.
 
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 653 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 664 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

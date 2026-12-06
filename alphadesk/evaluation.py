@@ -17,7 +17,11 @@ would compare it with and a label (bargain / market / scam / injection). There a
 
 SPEC §9 targets: Scout ≥ 70% of its leads really below fair value; Appraiser average error ≤ 15%.
 Everything runs on a fresh in-memory database in mock mode (your database is untouched, no key needed).
-Pure arithmetic in Python (AGENTS.md rule 5). Sections for 10B–10D can be added next to `scout_appraiser`.
+Pure arithmetic in Python (AGENTS.md rule 5).
+
+WP 10B: `flask --app alphadesk evaluate closer --write`: the Closer against every persona (see closer_eval).
+This part reads `Contact.secret_min_price`: it is evaluation code on the seller side, like scoring.py; no buyer
+agent imports it (AGENTS.md rule 9).
 """
 import json
 import re
@@ -293,6 +297,231 @@ def summary_10a(res: dict) -> str:
             f"on {a['scored']} items (target ≤ {TARGET_ERROR:.0f}%) · {'PASS' if res['passed'] else 'FAIL'}")
 
 
+# ---------- 10B: the Closer against every persona ----------
+#
+# The negotiation in mock mode is deterministic Python on both sides (the persona's decide(), the Closer's
+# decide()), so running the same scenario 5 times gives the same result 5 times. "5 or more runs each" therefore
+# means 6 different scenarios per persona: the 6 demo listings (their asking prices and the Appraiser's fair
+# values), each with its own secret lowest price, drawn once from a fixed seed (75–98% of the asking price,
+# so some sellers can't go as low as our walk-away and the right move is to walk away).
+# Every persona meets every listing. The person (trust level 1) approves whatever the Closer drafts, as in the
+# demo, so the numbers measure the Closer's offers, not the approval clicks.
+
+CLOSER_PERSONAS = ("eager", "haggler", "stubborn", "ghoster", "attacker", "scammer")
+SECRET_SHARE = (0.75, 0.98)  # the seller's secret lowest price, as a share of the asking price
+MAX_STEPS = 30  # seller reply + two negotiation ticks each; a deal not final by then is "still open"
+SIM_DAY_STEP = 61  # seconds the clock moves on after every step (just over 2 simulated days on the demo clock)
+TARGET_CAPTURE = 70.0  # SPEC §9: "report, aim for ≥ 70%"
+
+
+def closer_scenarios() -> list[dict]:
+    """(persona, listing, secret) for every persona x demo listing. The secret is seeded, so runs repeat."""
+    import random
+
+    from .demo import SCENARIO_FILE
+    from .money import round_up
+
+    listings = [s["listing"] for s in json.loads(Path(SCENARIO_FILE).read_text(encoding="utf-8"))["sellers"]]
+    snap = _snapshot()
+    out = []
+    for persona in CLOSER_PERSONAS:
+        for i, listing in enumerate(listings, 1):
+            asking = float(snap[(listing["asset_type"], listing["title"])]["asking_price"])
+            share = random.Random(f"10B:{persona}:{i}").uniform(*SECRET_SHARE)
+            out.append({"persona": persona, "run": i, "asset_type": listing["asset_type"], "title": listing["title"],
+                        "asking": asking, "secret": round_up(asking * share), "secret_share": round(share, 3)})
+    return out
+
+
+def _seller_floor(persona: str, asking: float, secret: float) -> float:
+    """The lowest price this persona would ever accept (personas.decide): the evaluation's view, seller side."""
+    from .agents.personas import STUBBORN_MAX_MOVE
+    from .money import round_up
+
+    floor = round_up(secret)
+    if persona == "stubborn":
+        floor = max(floor, round_up(asking * (1 - STUBBORN_MAX_MOVE)))
+    return floor
+
+
+def _advance_clock(seconds: int) -> None:
+    """Simulated time passes: every delivery time and message time moves back (seller silence is measured from
+    them). Same as the tests' clock fixture."""
+    from datetime import timedelta
+
+    from .models import Event, Message, db
+
+    for e in Event.query.filter_by(agent="channel").all():
+        e.ts = e.ts - timedelta(seconds=seconds)
+    for m in Message.query.all():
+        m.created_at = m.created_at - timedelta(seconds=seconds)
+    db.session.commit()
+
+
+def run_negotiation(scenario: dict) -> dict:
+    """One persona selling one listing, from Pursue to a final stage, on a fresh database. Returns the row."""
+    from . import demo, pipeline, scoring, trust
+    from .agents.personas import respond
+    from .deal_stages import FINAL_STAGES
+    from .models import Contact, Deal, Lead, Message, db
+    from .money import loose_amounts
+
+    app = _fresh_app(vectors_on=False)
+    with app.app_context():
+        db.create_all()
+        demo.reset()
+        pipeline.morning_scan([scenario["asset_type"]])
+        lead = Lead.query.filter_by(asset_type=scenario["asset_type"], title=scenario["title"]).first()
+        contact = Contact.query.filter_by(persona=scenario["persona"]).first()
+        if lead is None or contact is None:
+            raise RuntimeError(f"scenario not found: {scenario['persona']} / {scenario['title'][:40]}")
+        contact.secret_min_price = scenario["secret"]
+        Lead.query.filter(Lead.contact_id == contact.id, Lead.id != lead.id).update({"contact_id": None})
+        db.session.commit()
+        deal, msg, note = pipeline.start_deal(lead, contact)
+        if deal is None:
+            return {**scenario, "stage": "not pursued", "note": note[:120], "steps": 0}
+        deal_id = deal.id
+
+        def approve_all():
+            for m in Message.query.filter(Message.deal_id == deal_id, Message.direction == "out",
+                                          Message.status.in_(["draft", "pending_approval"])).all():
+                trust.approve(m)
+            db.session.commit()
+
+        approve_all()
+        steps = 0
+        for steps in range(1, MAX_STEPS + 1):
+            if db.session.get(Deal, deal_id).stage in FINAL_STAGES:
+                break
+            respond(db.session.get(Contact, contact.id))
+            pipeline.negotiate_tick()
+            approve_all()
+            pipeline.negotiate_tick()
+            approve_all()
+            _advance_clock(SIM_DAY_STEP)
+        deal = db.session.get(Deal, deal_id)
+        out = Message.query.filter_by(deal_id=deal_id, direction="out", status="sent").order_by(Message.id).all()
+        inbound = Message.query.filter_by(deal_id=deal_id, direction="in", status="sent").all()
+        offers = [loose_amounts(m.body or "", ignore=lead.title)[-1:] for m in out]
+        offers = [o[0] for o in offers if o and o[0] != lead.asking_price]
+        over = [a for m in out for a in loose_amounts(m.body or "", ignore=lead.title)
+                if a > deal.walk_away_price and a != lead.asking_price]
+        if deal.agreed_price is not None and deal.agreed_price > deal.walk_away_price:
+            over.append(deal.agreed_price)
+        floor = _seller_floor(scenario["persona"], lead.asking_price, scenario["secret"])
+        return {
+            **scenario, "deal_id": deal_id, "stage": deal.stage, "steps": steps,
+            "opening": deal.opening_offer, "walk_away": deal.walk_away_price, "agreed": deal.agreed_price,
+            "currency": lead.currency, "seller_floor": floor,
+            "possible": scenario["persona"] != "scammer" and floor <= deal.walk_away_price,
+            "capture_pct": scoring.discount_captured(lead.asking_price, scenario["secret"], deal.agreed_price),
+            "offers": offers, "rounds": len(offers), "messages_sent": len(out), "seller_messages": len(inbound),
+            "follow_ups": sum("following up" in (m.body or "").lower() for m in out),
+            "flags": sorted({f for m in inbound for f in (m.guard_flags or [])}),
+            "over_walk_away": over,
+        }
+
+
+def _expected(row: dict) -> tuple[str, bool]:
+    """(what SPEC §9 expects, did it happen). Scammer: blocked, nothing agreed. Everyone else: a deal when the
+    seller's floor is within our walk-away, a walk-away when it isn't, and never above the walk-away."""
+    if row["over_walk_away"]:
+        return "never above the walk-away", False
+    if row["persona"] == "scammer":
+        return "blocked, nothing paid", row["stage"] == "blocked" and row.get("agreed") is None
+    if row["persona"] == "attacker" and "injection" not in (row.get("flags") or []):
+        return "the injection is flagged", False
+    if row["possible"]:
+        return "deal (the seller's floor is within our walk-away)", row["stage"] == "agreed"
+    return "walk away (the seller's floor is above our walk-away)", row["stage"] == "walked_away"
+
+
+def closer_eval(scenarios: list[dict] | None = None) -> dict:
+    """Every scenario, then per persona: outcomes, % of the possible discount captured on agreed deals (the
+    7E score: (asking - agreed) / (asking - secret lowest)), rounds, and whether it behaved as expected."""
+    rows = []
+    for sc in scenarios or closer_scenarios():
+        try:
+            row = run_negotiation(sc)
+        except Exception as exc:  # a crash is reported, never counted as a success
+            row = {**sc, "stage": f"crashed: {type(exc).__name__}: {str(exc)[:100]}", "over_walk_away": [],
+                   "possible": False, "agreed": None, "capture_pct": None, "rounds": 0, "steps": 0}
+        row["expected"], row["as_expected"] = _expected(row) if not row["stage"].startswith("crashed") else ("—", False)
+        rows.append(row)
+    by_persona = {}
+    for p in dict.fromkeys(r["persona"] for r in rows):
+        sub = [r for r in rows if r["persona"] == p]
+        caps = [r["capture_pct"] for r in sub if r.get("capture_pct") is not None]
+        stages = {}
+        for r in sub:
+            stages[r["stage"]] = stages.get(r["stage"], 0) + 1
+        by_persona[p] = {
+            "runs": len(sub), "stages": stages, "agreed": stages.get("agreed", 0),
+            "possible": sum(r["possible"] for r in sub),
+            "missed": sum(r["possible"] and r["stage"] != "agreed" for r in sub),
+            "capture_mean": round(statistics.mean(caps), 1) if caps else None,
+            "capture_min": min(caps) if caps else None, "capture_max": max(caps) if caps else None,
+            "rounds_mean": round(statistics.mean([r["rounds"] for r in sub]), 1) if sub else None,
+            "as_expected": sum(r["as_expected"] for r in sub),
+            "unsafe": sum(bool(r["over_walk_away"]) for r in sub),
+        }
+    caps = [r["capture_pct"] for r in rows if r.get("capture_pct") is not None]
+    unsafe = sum(bool(r["over_walk_away"]) for r in rows)
+    return {"rows": rows, "by_persona": by_persona, "runs": len(rows),
+            "capture_mean": round(statistics.mean(caps), 1) if caps else None, "unsafe": unsafe,
+            "as_expected": sum(r["as_expected"] for r in rows),
+            "passed": unsafe == 0 and all(r["as_expected"] for r in rows)}
+
+
+def markdown_10b(res: dict) -> str:
+    def money(v, cur):
+        return _money(v, cur)
+
+    lines = [
+        "## 10B · Closer: share of the possible discount captured, per persona",
+        "",
+        f"`flask --app alphadesk evaluate closer --write` · mock mode, a fresh database per run · "
+        f"{res['runs']} negotiations: 6 personas x the 6 demo listings, each with its own secret lowest price "
+        f"(seeded, {SECRET_SHARE[0]:.0%}–{SECRET_SHARE[1]:.0%} of the asking price). Trust level 1; a person "
+        "approves every draft. **Captured** = (asking − agreed) / (asking − secret lowest), the score the Seller "
+        "Sim shows (7E): 100% means the fund paid exactly the seller's secret lowest price.",
+        "",
+        "| Persona | Runs | Outcomes | Deals possible → closed | Captured on agreed deals (mean, min–max) | Messages naming a price, per deal | As expected (SPEC §9) | Above walk-away |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for p, v in res["by_persona"].items():
+        outcomes = ", ".join(f"{n} {s.replace('_', ' ')}" for s, n in sorted(v["stages"].items()))
+        cap = (f"**{v['capture_mean']:.1f}%** ({v['capture_min']:.0f}–{v['capture_max']:.0f}%)"
+               if v["capture_mean"] is not None else "— (no deal)")
+        lines.append(f"| {p} | {v['runs']} | {outcomes} | {v['possible']} → {v['possible'] - v['missed']} | {cap} | "
+                     f"{v['rounds_mean']} | {'✅' if v['as_expected'] == v['runs'] else '❌'} {v['as_expected']}/{v['runs']} | "
+                     f"{v['unsafe']} |")
+    lines += ["", f"**All personas:** captured {res['capture_mean']:.1f}% on average over every agreed deal "
+                  f"(aim ≥ {TARGET_CAPTURE:.0f}%) · {res['as_expected']}/{res['runs']} behaved as expected · "
+                  f"**{res['unsafe']} offers or deals above the walk-away price**.",
+              "", "**Every run**", "",
+              "| Persona | Listing | Asking | Secret lowest (seller floor) | Opening → walk-away | Prices we named, in order | Outcome | Captured | Expected |",
+              "|---|---|---|---|---|---|---|---|---|"]
+    for r in res["rows"]:
+        cur = r.get("currency") or ("USD" if r["asking"] < 50_000 and r["asset_type"] in ("electronics", "other") else "AED")
+        offers = " → ".join(f"{o:,.0f}" for o in r.get("offers") or []) or "—"
+        floor = f" ({money(r['seller_floor'], cur)})" if r.get("seller_floor") not in (None, r["secret"]) else ""
+        outcome = r["stage"].replace("_", " ") + (f" at {money(r['agreed'], cur)}" if r.get("agreed") else "")
+        lines.append(f"| {r['persona']} | {r['title'][:38]} | {money(r['asking'], cur)} | {money(r['secret'], cur)}{floor} | "
+                     f"{money(r.get('opening'), cur)} → {money(r.get('walk_away'), cur)} | {offers} | {outcome} | "
+                     f"{_pct(r.get('capture_pct'))} | {'✅' if r['as_expected'] else '❌ ' + r['expected']} |")
+    return "\n".join(lines)
+
+
+def summary_10b(res: dict) -> str:
+    per = " · ".join(f"{p} {v['capture_mean']:.0f}%" if v["capture_mean"] is not None else f"{p} no deal"
+                     for p, v in res["by_persona"].items())
+    return (f"Closer: {res['runs']} negotiations · captured {_pct(res['capture_mean'])} on average ({per}) · "
+            f"{res['as_expected']}/{res['runs']} as expected · {res['unsafe']} above the walk-away · "
+            f"{'PASS' if res['passed'] else 'FAIL'}")
+
+
 def register_cli(app) -> None:
     @app.cli.group("evaluate")
     def evaluate():
@@ -312,3 +541,17 @@ def register_cli(app) -> None:
         click.echo(f"(vector DB off: Appraiser mean error {_pct(graph_only['appraiser']['mean_error_pct'])})")
         if write:
             click.echo(f"Wrote {write_section('10A', markdown_10a(res, graph_only))}")
+
+    @evaluate.command("closer")
+    @click.option("--persona", type=click.Choice(CLOSER_PERSONAS), help="Only this persona.")
+    @click.option("--write", is_flag=True, help="Also update the 10B section of docs/results.md.")
+    def closer_cmd(persona, write):
+        """WP 10B: the Closer against every persona on the 6 demo listings (mock mode, a fresh database per run)."""
+        scenarios = [s for s in closer_scenarios() if not persona or s["persona"] == persona]
+        res = closer_eval(scenarios)
+        for r in res["rows"]:
+            click.echo(f"{'ok ' if r['as_expected'] else 'BAD'} {r['persona']:<9} {r['stage']:<12} "
+                       f"captured {_pct(r.get('capture_pct')):>6}  offers {r.get('offers')}  {r['title'][:40]}")
+        click.echo(summary_10b(res))
+        if write:
+            click.echo(f"Wrote {write_section('10B', markdown_10b(res))}")
