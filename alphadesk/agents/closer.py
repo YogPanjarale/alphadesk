@@ -23,14 +23,14 @@ from .reader import SellerReply
 AGENT = "closer"
 SIGNATURE = "AlphaDesk acquisitions team"
 
-# Default tactics (TEAM_NOTES: "The Closer's default negotiation tactics" is still open; 5D / 6A can change them)
-OPENING_SHARE = 0.80  # open at 80% of the lower of asking price and fair value
-WALK_AWAY_SHARE = 0.95  # never pay more than 95% of it
-NO_VALUATION_WALK_AWAY_SHARE = 0.90  # with no fair value known, stay well under the asking price
+# Default tactics (decision D5, still open): one copy, at the top of agents/portfolio_manager.py (WP 5D).
+# OPENING_SHARE 0.80 of min(asking, fair value); WALK_AWAY_SHARE 0.95 of it; NO_VALUATION_WALK_AWAY_SHARE 0.90.
+from .portfolio_manager import NO_VALUATION_WALK_AWAY_SHARE, OPENING_SHARE, WALK_AWAY_SHARE  # noqa: E402
 
 
 def default_terms(lead: Lead, valuation: Valuation | None) -> tuple[float, float]:
-    """A placeholder for the Portfolio manager (5D): opening offer and walk-away price, never above fair value."""
+    """Fallback terms (the pipeline uses portfolio_manager.plan since 5D): opening offer and walk-away price,
+    never above fair value. With no known fair value: 90% of asking at most."""
     known = valuation is not None and valuation.confidence > 0
     base = min(lead.asking_price, valuation.fair_value) if known else lead.asking_price
     walk_away = round_down(base * (WALK_AWAY_SHARE if known else NO_VALUATION_WALK_AWAY_SHARE))

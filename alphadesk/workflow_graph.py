@@ -97,7 +97,8 @@ NODES: list[Node] = [
          module="alphadesk/agents/appraiser.py"),
     Node("portfolio_manager", "Portfolio manager", "agent", "lane_buyer", (630, 60), "5D",
          "Chooses which leads to pursue and sets the opening offer and walk-away price. "
-         "Until 5D, the pipeline opens deals with the Closer's default terms (logged as 'pipeline').",
+         "Passes scams, unknown fair values and anything over the fund policy; the pipeline's "
+         "deal events count here too.",
          "Send messages or buy.", agents=("portfolio_manager", "pipeline"),
          probes=(("agents/portfolio_manager.py", "plan_deal"),), module="alphadesk/agents/portfolio_manager.py"),
     Node("closer", "Closer", "agent", "lane_buyer", (860, 60), "3C (v1), 6A (v2)",
