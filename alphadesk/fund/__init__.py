@@ -190,25 +190,19 @@ def approve_and_send(message_id):
 
 @bp.route("/deals/<int:deal_id>/read", methods=["POST"])
 def read_replies(deal_id):
-    """Run the Reader on the seller's new messages for this deal (WP 3C). 6A will do this by itself."""
-    from ..agents.reader import read_new
+    """Run the Reader on the seller's new messages for this deal (WP 3C), then the Risk agent (5C) if anything
+    was read, then the Closer's next step (WP 6A: counter, accept, follow up or walk away, through the trust
+    level). The scheduler's negotiation job does the same for every open deal every few seconds."""
+    from ..pipeline import negotiate_deal
 
     deal = db.session.get(Deal, deal_id) or abort(404)
-    results = read_new(deal.id)
-    note = f"The Reader read {len(results)} new repl{'y' if len(results) == 1 else 'ies'}."
-    if results:  # the Risk agent (5C) learns from the new flags and outcomes; never from the text
-        from ..agents.risk_agent import review
-        from ..models import log
-
-        try:
-            rules = review()
-        except Exception as exc:  # a failed review must not lose the Reader's work; no rule is written
-            db.session.rollback()
-            log("risk_agent", f"Risk review failed ({type(exc).__name__}), no rule written", error=str(exc)[:300])
-            db.session.commit()
-            rules = []
-        if rules:
-            note += f" The Risk agent wrote {len(rules)} rule change{'s' if len(rules) != 1 else ''}."
+    result = negotiate_deal(deal)
+    n, rules = result["read"], result["rules"]
+    note = f"The Reader read {n} new repl{'y' if n == 1 else 'ies'}."
+    if rules:
+        note += f" The Risk agent wrote {len(rules)} rule change{'s' if len(rules) != 1 else ''}."
+    if result["note"]:
+        note += f" Closer: {result['note']}"
     return redirect(url_for("fund.lead", lead_id=deal.lead_id, note=note))
 
 

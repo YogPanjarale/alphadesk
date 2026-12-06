@@ -217,8 +217,11 @@ def decide(msg: Message, deal: Deal | None = None, kind: str | None = None) -> D
 
 
 def _mark_contacted(deal: Deal | None) -> None:
-    if deal is not None and deal.stage == "found":
-        deal.stage = "contacted"
+    """found -> contacted when the deal's first message leaves (WP 6A: through deal_stages, so it is logged)."""
+    from .deal_stages import set_stage
+
+    if deal is not None and (deal.stage or "found") == "found":
+        set_stage(deal, "contacted", AGENT, "The first message to the seller was sent")
 
 
 def apply(msg: Message, deal: Deal | None = None, kind: str | None = None) -> Decision:
