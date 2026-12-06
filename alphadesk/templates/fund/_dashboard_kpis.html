@@ -1,0 +1,12 @@
+{# WP 4F: the key numbers row. Replaces itself every 5 seconds (HTMX polling of /dashboard/kpis). #}
+<div id="kpis" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6"
+     hx-get="{{ url_for('fund.dashboard_kpis') }}" hx-trigger="every 5s" hx-swap="outerHTML">
+  {% for k in kpis %}
+    <a href="{{ k.href }}" data-kpi="{{ k.key }}"
+       class="block bg-white rounded-xl shadow-sm p-4 hover:ring-2 hover:ring-slate-300 transition">
+      <p class="text-sm text-slate-500"><span aria-hidden="true">{{ k.icon }}</span> {{ k.label }}</p>
+      <p class="text-3xl font-semibold mt-1 font-mono">{{ k.value }}</p>
+      <p class="text-xs text-slate-400 mt-1 truncate" title="{{ k.hint }}">{{ k.hint }}</p>
+    </a>
+  {% endfor %}
+</div>

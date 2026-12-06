@@ -1,0 +1,27 @@
+{# WP 4F: the activity feed from the Event table, newest first. Replaces itself every 4 seconds
+   (HTMX polling of /dashboard/feed, keeping the agent filter). #}
+<div id="activity-feed" hx-get="{{ url_for('fund.dashboard_feed', agent=agent or None) }}"
+     hx-trigger="every 4s" hx-swap="outerHTML">
+  {% if feed %}
+    <ol class="bg-white rounded-xl shadow-sm divide-y">
+    {% for r in feed %}
+      {% set e = r.event %}
+      <li class="flex items-start gap-3 px-4 py-2 text-sm {% if r.warning %}border-l-4 border-amber-400 bg-amber-50{% endif %}"
+          data-event-id="{{ e.id }}">
+        <time class="font-mono text-slate-400 shrink-0 w-12" datetime="{{ r.time.isoformat() if r.time else '' }}"
+              title="{{ r.time.strftime('%d %b %Y %H:%M:%S') if r.time else '' }}">{{ r.time.strftime("%H:%M") if r.time else "--:--" }}</time>
+        <span class="shrink-0 w-40 font-medium" title="{{ e.agent }}"><span aria-hidden="true">{{ r.icon }}</span> {{ r.name }}</span>
+        <span class="flex-1 min-w-0">
+          {% if r.warning %}<span class="text-xs font-semibold bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded mr-1">{{ r.warning[0] }} {{ r.warning[1] }}</span>{% endif %}
+          {{ e.message }}
+        </span>
+        {% if r.link %}<a href="{{ r.link[0] }}" class="shrink-0 text-xs text-blue-700 hover:underline">{{ r.link[1] }} →</a>{% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+  {% elif agent %}
+    <p class="text-sm text-slate-500">No events for this filter yet.</p>
+  {% else %}
+    <p class="text-sm text-slate-500">Agent events appear here as they happen. Try <b>🔎 Scan now</b> on the Morning brief.</p>
+  {% endif %}
+</div>
