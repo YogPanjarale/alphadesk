@@ -18,7 +18,7 @@
            aria-label="Live workflow graph; the line below says which agent is working"></div>
       <p id="workflow-compact-status" class="border-t px-3 py-1.5 text-xs text-slate-600 truncate" role="status" aria-live="polite">● Live: connecting…</p>
     </div>
-    <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+    <script src="{{ url_for('static', filename='vendor/cytoscape-3.30.2.min.js') }}"></script>{# WP 8C: vendored, works offline (R24) #}
     <script src="{{ url_for('static', filename='workflow_live.js') }}"></script>
     <script>
       AlphadeskLive.mountCompact(document.getElementById("workflow-compact"), {
