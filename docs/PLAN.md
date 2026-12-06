@@ -109,7 +109,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 ### Session 10: evaluation
 | WP | Build | Done when |
 |---|---|---|
-| 10A | Scout precision and Appraiser error on labelled test items | Numbers in `docs/results.md` |
+| ✅ 10A (Rushil) | Scout precision and Appraiser error on labelled test items | Numbers in `docs/results.md` |
 | 10B | Closer: % of the secret lowest price captured, per persona, over 5 or more runs each | Table in results |
 | 10C | **Single-agent baseline**: one AI with all tools runs the same scenarios | Side-by-side table |
 | 10D | RAGAS faithfulness; Risk-agent rule impact; simulator before and after the playbook changed | Numbers in results |

@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 9A–E · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 9A–E, 10A · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -356,8 +356,26 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 - **Demo tip (2:30):** "we attacked it 71 ways, including base64 and invisible characters; it caught all of them,
   and nothing went above the walk-away" is now a true sentence; `docs/checks/9.md` has the table.
 
+**Evaluation (10A · Rushil), for 10B–10E, 12A:**
+- **`docs/results.md`** is the session 10 results file. Each package owns a section between
+  `<!-- 10X start -->` and `<!-- 10X end -->`; `evaluation.write_section("10B", markdown)` replaces only that block
+  (creates the file if needed), so re-running one command never touches another's numbers. Notes written by hand
+  go **outside** the markers (10A's are under "10A notes").
+- **`flask --app alphadesk evaluate scout --write`** (about 10 s, mock mode, fresh in-memory database): runs the
+  demo's morning scan and scores it against **`data/eval/labelled.json`** (all 112 snapshot listings, grouped by
+  product and labelled bargain / market / scam / injection). Result: **Scout precision 100% (6 of 6 🔥 urgent leads
+  are real bargains), Appraiser mean error 1.8%** (targets ≥ 70%, ≤ 15%). Read the notes in results.md before
+  quoting the 1.8%: the reference is the median asking price of the same product (there are no sold prices, R3).
+- `evaluate` is a click group: **10B–10D, add your command as `@evaluate.command("closer")` etc.** in
+  `alphadesk/evaluation.py` (or your own module calling `evaluation.write_section`).
+- **Changed behaviour:** a listing the guard flagged (scam, injection, money up front) is **never 🔥 urgent**
+  (`attributes["scout"]["not_urgent_because"]`). The demo scan now has **6** urgent leads, not 9; the dashboard
+  story says "112 leads, 6 🔥 urgent". Before this, 3 of the 9 urgent leads were planted scams (precision 66.7%).
+- If you change a snapshot listing (title or price), re-label it in `data/eval/labelled.json`;
+  `tests/test_10a_evaluation.py` fails when a listing has no label.
+
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 645 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 653 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

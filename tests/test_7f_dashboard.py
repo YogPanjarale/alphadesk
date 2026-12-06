@@ -84,7 +84,7 @@ def test_the_demo_day_on_the_dashboard(client, monkeypatch):
 
     html = page(client)
     story = section(html, "story")
-    assert "Scout found 112 leads, 9 🔥 urgent" in story
+    assert "Scout found 112 leads, 6 🔥 urgent" in story
     assert "3 deals opened" in story and "agreed at $850" in story and "⛔ 1 deal blocked" in story
     assert "Guard flagged 1 seller message" in story and "2 headlines" in story and "never acted on" in story
     assert "Risk agent wrote 2 rules" in story and "Never pay before viewing" in story

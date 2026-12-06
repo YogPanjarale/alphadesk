@@ -11,7 +11,8 @@ One scan:
   4. rank    - a quick, comparables-free score so the brief has an order before the Appraiser runs:
                the asking price vs the median of similar listings in the same scan, plus freshness.
                This is NOT the valuation (WP 3B does that). Stored in `attributes["scout"]`.
-  5. urgent  - 🔥 when the quick discount is big and the listing is fresh or says it must go fast.
+  5. urgent  - 🔥 when the quick discount is big and the listing is fresh or says it must go fast,
+               and the guard didn't flag it as a scam or an injection (WP 10A).
   6. save    - new leads are committed; every step is logged as agent "scout".
 
 All arithmetic is plain Python (AGENTS.md rule 5). No LLM is used.
@@ -39,6 +40,7 @@ MIN_GROUP = 3  # the lead plus at least 2 others, or no quick discount
 
 URGENT_MIN_DISCOUNT_PCT = 25.0
 URGENT_MAX_HOURS = 24
+SUSPECT_FLAGS = {"scam", "injection", "upfront_payment"}  # WP 10A: guard flags that rule out 🔥 urgent
 URGENT_WORDS = ("urgent", "quick sale", "must go", "need gone", "need it gone", "relocating", "leaving uae",
                 "leaving the uae", "moving abroad", "price drop", "today only")
 
@@ -192,13 +194,18 @@ def _rank_and_flag(leads: list[Lead], pool: list[Lead]) -> None:
         if rushed:
             score += 5.0
 
-        lead.urgent = bool(quick_discount is not None and quick_discount >= URGENT_MIN_DISCOUNT_PCT and (fresh or rushed))
+        # WP 10A: a listing the guard flagged (scam bait, injection) is never 🔥 urgent: its low price is the bait.
+        # Before this, 3 of the 9 urgent leads in the demo scan were planted scams (docs/results.md, 10A).
+        suspect = sorted(set(attrs.get("guard_flags") or []) & SUSPECT_FLAGS)
+        lead.urgent = bool(quick_discount is not None and quick_discount >= URGENT_MIN_DISCOUNT_PCT and (fresh or rushed)
+                           and not suspect)
         attrs["scout"] = {
             "score": round(score, 1),
             "quick_discount_pct": quick_discount,
             "group_size": len(group),
             "fresh": fresh,
             "rushed": rushed,
+            **({"not_urgent_because": suspect} if suspect else {}),
         }
         lead.attributes = attrs
 
