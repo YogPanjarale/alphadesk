@@ -1,0 +1,40 @@
+{% extends "fund/layout.html" %}
+{% from "fund/_inbox_macros.html" import channel_label, flag_badges, deal_label %}
+{% block content %}
+<a href="{{ url_for('fund.inbox') }}" class="text-sm text-sky-700 hover:underline">← Inbox</a>
+
+<div class="mt-2 mb-4 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-semibold">{{ contact.name }}</h1>
+    <p class="text-slate-500 text-sm">
+      {{ channel_label(contact.channel) }} · {{ contact.address or "no address" }}
+      {% if deal %}
+        · {% if lead %}<a href="{{ url_for('fund.lead', lead_id=lead.id) }}" class="text-sky-700 hover:underline">{{ deal_label(deal, lead) }}</a>
+          {% else %}{{ deal_label(deal, lead) }}{% endif %}
+      {% else %}
+        · no deal linked
+      {% endif %}
+    </p>
+    {% if flags %}<div class="mt-1 flex flex-wrap gap-1">{{ flag_badges(flags) }}</div>{% endif %}
+  </div>
+  {% if mailto %}
+    {# The only real outlet, and the user opens it: it starts their own mail app with the text filled in. #}
+    <a href="{{ mailto }}" data-mailto
+       class="border border-sky-700 text-sky-800 rounded px-3 py-1.5 text-sm hover:bg-sky-50"
+       title="Opens your own email app with the latest approved message filled in. AlphaDesk itself sends nothing.">
+      ✉ Open in email app</a>
+  {% endif %}
+</div>
+
+{# HTMX: reload the thread every 3 seconds so a new seller reply appears without reloading (WP 4C) #}
+<div id="messages" class="rounded-xl p-4 min-h-[12rem] {{ 'bg-[#efeae2]' if contact.channel == 'whatsapp' else 'bg-slate-100' }}"
+     hx-get="{{ url_for('fund.inbox_thread_messages', contact_id=contact.id) }}" hx-trigger="every 3s">
+  {% include "fund/_inbox_messages.html" %}
+</div>
+
+<p class="mt-3 text-xs text-slate-400">
+  Simulated: messages travel through the dummy channel to the Seller Sim; nothing leaves the app.
+  Drafts are approved, edited or rejected on the <a href="{{ url_for('fund.approvals') }}" class="underline">Approvals</a> page.
+  Seller text is shown to you as written; the buyer agents only see what the Reader understood.
+</p>
+{% endblock %}

@@ -194,15 +194,112 @@ def lead_graph(lead_id):
 
 @bp.route("/inbox")
 def inbox():
-    return render_template("fund/inbox.html")
+    """WP 4C: one row per seller conversation (email or WhatsApp style), refreshed live by HTMX."""
+    return render_template("fund/inbox.html", rows=_inbox_rows())
 
 
 @bp.route("/inbox/threads")
 def inbox_threads():
-    """HTMX partial, polled every few seconds by the inbox page."""
-    threads = Message.query.filter_by(status="sent").order_by(Message.created_at.desc()).all()
-    contacts = {c.id: c for c in Contact.query.all()}
-    return render_template("fund/_threads.html", threads=threads, contacts=contacts)
+    """HTMX partial, polled every 3 s by the inbox page: one row per contact, newest conversation first."""
+    return render_template("fund/_threads.html", rows=_inbox_rows())
+
+
+# ---- WP 4C: inbox helpers and the thread view (kept next to inbox_threads so other WPs merge cleanly) ----
+
+def _inbox_messages(contact_id: int) -> list[Message]:
+    """Every message of a conversation, oldest first. Drafts, pending and rejected ones are included so the
+    thread can show them as such; only `sent` ones were delivered."""
+    return (Message.query.filter_by(contact_id=contact_id)
+            .order_by(Message.created_at, Message.id).all())
+
+
+def _inbox_deal(contact: Contact, messages: list[Message]):
+    """The deal (and its lead) this conversation is about: the newest deal named on a message, else the
+    newest deal opened with this contact. (None, None) when there is none."""
+    deal_ids = [m.deal_id for m in messages if m.deal_id]
+    deal = (db.session.get(Deal, max(deal_ids)) if deal_ids
+            else Deal.query.filter_by(contact_id=contact.id).order_by(Deal.id.desc()).first())
+    lead = db.session.get(Lead, deal.lead_id) if deal else None
+    return deal, lead
+
+
+def _inbox_flags(messages: list[Message]) -> list[str]:
+    """Guard flags on the seller's delivered messages, each once, in the order first seen."""
+    flags = []
+    for m in messages:
+        if m.direction == "in" and m.status == "sent":
+            flags += [f for f in (m.guard_flags or []) if f not in flags]
+    return flags
+
+
+def _inbox_rows() -> list[dict]:
+    """One row per contact that has at least one message (any status except rejected)."""
+    rows = []
+    for c in Contact.query.all():
+        messages = [m for m in _inbox_messages(c.id) if m.status != "rejected"]
+        if not messages:
+            continue
+        sent = [m for m in messages if m.status == "sent"]
+        deal, lead = _inbox_deal(c, messages)
+        rows.append({
+            "contact": c,
+            "last": sent[-1] if sent else None,  # the preview shows only delivered messages
+            "last_any": messages[-1],
+            "unread": sum(1 for m in sent if m.direction == "in" and not m.read),
+            "waiting": sum(1 for m in messages if m.direction == "out" and m.status in ("draft", "pending_approval")),
+            "flags": _inbox_flags(messages),
+            "deal": deal,
+            "lead": lead,
+        })
+    rows.sort(key=lambda r: (r["last_any"].created_at, r["last_any"].id), reverse=True)
+    return rows
+
+
+def _inbox_mark_read(contact_id: int) -> set[int]:
+    """The person has now seen every delivered seller message in this thread; returns the ids that were
+    unread until now, so the thread can mark them "New" once. (The Reader keeps its own record of what it
+    has read in the event log, so this does not affect it.)"""
+    unread = Message.query.filter_by(contact_id=contact_id, direction="in", status="sent", read=False).all()
+    for m in unread:
+        m.read = True
+    if unread:
+        db.session.commit()
+    return {m.id for m in unread}
+
+
+def _inbox_mailto(contact: Contact, messages: list[Message]) -> str:
+    """A `mailto:` link that opens the user's own mail app with the latest *approved* fund message filled
+    in. User-initiated only: the app itself never sends anything."""
+    from urllib.parse import quote
+
+    last_out = next((m for m in reversed(messages) if m.direction == "out" and m.status == "sent"), None)
+    subject = (last_out.subject if last_out else None) or next(
+        (m.subject for m in reversed(messages) if m.subject), None) or ""
+    params = [("subject", subject), ("body", last_out.body if last_out else "")]
+    query = "&".join(f"{k}={quote(v, safe='')}" for k, v in params if v)
+    return f"mailto:{quote(contact.address or '', safe='@+')}" + (f"?{query}" if query else "")
+
+
+@bp.route("/inbox/<int:contact_id>")
+def inbox_thread(contact_id):
+    """WP 4C: one conversation, as an email thread or a WhatsApp chat. Opening it marks seller messages read."""
+    contact = db.session.get(Contact, contact_id) or abort(404)
+    new_ids = _inbox_mark_read(contact_id)
+    messages = _inbox_messages(contact_id)
+    deal, lead = _inbox_deal(contact, messages)
+    return render_template("fund/inbox_thread.html", contact=contact, messages=messages, deal=deal, lead=lead,
+                           new_ids=new_ids,
+                           flags=_inbox_flags(messages),
+                           mailto=_inbox_mailto(contact, messages) if contact.channel != "whatsapp" else None)
+
+
+@bp.route("/inbox/<int:contact_id>/messages")
+def inbox_thread_messages(contact_id):
+    """HTMX partial, polled every 3 s by the thread page, so a new seller reply appears without reloading."""
+    contact = db.session.get(Contact, contact_id) or abort(404)
+    new_ids = _inbox_mark_read(contact_id)
+    return render_template("fund/_inbox_messages.html", contact=contact, messages=_inbox_messages(contact_id),
+                           new_ids=new_ids)
 
 
 @bp.route("/approvals")
