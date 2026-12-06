@@ -41,14 +41,54 @@ def dashboard():
 
 @bp.route("/brief")
 def brief():
-    leads = Lead.query.filter(Lead.status != "dismissed").order_by(Lead.urgent.desc(), Lead.first_seen.desc()).all()
-    # Urgent first, then the Scout's rank (WP 3A). 4A can switch to the Appraiser's discount.
-    leads.sort(key=lambda l: (not l.urgent, -((l.attributes or {}).get("scout") or {}).get("score", 0)))
+    """Morning brief (WP 4A): leads grouped by status (new, watching, pursued, dismissed).
+    In each group: 🔥 urgent first, then the Appraiser's discount (a valuation with confidence 0 means
+    "fair value unknown" and counts as no discount), then its confidence, then the Scout's score."""
+    from ..config import DEFAULT_SETTINGS
+
     valuations = {}  # lead id -> latest Valuation (WP 3B)
     for v in Valuation.query.order_by(Valuation.created_at, Valuation.id).all():
         valuations[v.lead_id] = v
-    return render_template("fund/brief.html", leads=leads, valuations=valuations, scanned=request.args.get("scanned", type=int),
-                           urgent=request.args.get("urgent", type=int))
+
+    def rank(lead):
+        v = valuations.get(lead.id)
+        known = v is not None and (v.confidence or 0) > 0
+        scout_score = ((lead.attributes or {}).get("scout") or {}).get("score") or 0
+        return (not lead.urgent, -(v.discount_pct if known else 0.0), not known,
+                -(v.confidence if known else 0.0), -scout_score)
+
+    groups = {"new": [], "watching": [], "pursued": [], "dismissed": []}
+    for lead in sorted(Lead.query.order_by(Lead.first_seen.desc(), Lead.id.desc()).all(), key=rank):
+        groups.get(lead.status or "new", groups["new"]).append(lead)
+    stored = {s.key: s.value for s in Setting.query.all()}
+    current = {k: stored.get(k, DEFAULT_SETTINGS.get(k)) for k in ("asset_types", "location", "scan_schedule",
+                                                                    "trust_level")}
+    return render_template("fund/brief.html", groups=groups, valuations=valuations, current=current,
+                           leads=groups["new"] + groups["watching"] + groups["pursued"],
+                           scanned=request.args.get("scanned", type=int), urgent=request.args.get("urgent", type=int),
+                           note=request.args.get("note"))
+
+
+# Watch / Dismiss on the brief (WP 4A). "pursued" is set only by Pursue (POST /leads/<id>/pursue).
+LEAD_STATUS_LABELS = {"new": "Moved back to new leads", "watching": "Watching", "dismissed": "Dismissed"}
+
+
+@bp.route("/leads/<int:lead_id>/status", methods=["POST"])
+def set_lead_status(lead_id):
+    """Watch, Dismiss or Restore a lead from the morning brief. A pursued lead keeps its deal and can't change here."""
+    from ..models import log
+
+    lead = db.session.get(Lead, lead_id) or abort(404)
+    status = request.form.get("status")
+    if status not in LEAD_STATUS_LABELS:
+        abort(400)
+    if lead.status == "pursued":
+        return redirect(url_for("fund.brief", note="This lead already has a deal; manage it from its lead page."))
+    old = lead.status or "new"
+    lead.status = status
+    log("human", f"{LEAD_STATUS_LABELS[status]}: {lead.title[:60]}", lead_id=lead.id, status=status, previous=old)
+    db.session.commit()
+    return redirect(url_for("fund.brief", note=f"{LEAD_STATUS_LABELS[status]}: {lead.title[:60]}"))
 
 
 @bp.route("/scan", methods=["POST"])
@@ -207,4 +247,108 @@ def rulebook():
 
 @bp.route("/settings")
 def settings():
-    return render_template("fund/settings.html", settings={s.key: s.value for s in Setting.query.all()})
+    """Settings (WP 4A): asset types, location, scan time and trust level are editable; the fund policy is shown
+    read-only here (its own editing page is WP 5B)."""
+    from ..config import DEFAULT_SETTINGS
+
+    stored = {s.key: s.value for s in Setting.query.all()}
+    current = {**DEFAULT_SETTINGS, **{k: v for k, v in stored.items() if v is not None}}
+    hour, minute = _scan_time(current.get("scan_schedule"))
+    form = {"asset_types": list(current.get("asset_types") or []), "location": current.get("location") or "",
+            "scan_time": f"{hour:02d}:{minute:02d}", "trust_level": _as_trust_level(current.get("trust_level"))}
+    return _render_settings(form, current, errors=[], note=request.args.get("note"))
+
+
+# Trust levels as SPEC §5 explains them (WP 4A shows and stores them; WP 4D makes the Closer follow them).
+TRUST_LEVELS = [
+    (0, "Suggest", "The AI only writes drafts. A person sends every message."),
+    (1, "Approve each", "The AI writes each message; it is sent only after a person clicks Approve. (Default)"),
+    (2, "Auto first contact", "The AI may send the first message of a deal by itself, with its opening offer "
+                              "(set in code, never above the walk-away price). Every later message waits for "
+                              "approval."),
+    (3, "Autonomous", "The AI negotiates alone, within the fund policy and the rulebook. A person approves the "
+                      "final deal."),
+]
+
+
+def _scan_time(text) -> tuple[int, int]:
+    from ..scheduler import parse_schedule
+
+    return parse_schedule(text if isinstance(text, str) else None)
+
+
+def _as_trust_level(value) -> int:
+    try:
+        level = int(value)
+    except (TypeError, ValueError):
+        return 1
+    return level if 0 <= level <= 3 else 1
+
+
+def _render_settings(form, current, errors, note=None, status=200):
+    from ..config import ASSET_TYPES
+    from ..plugins import REGISTRY
+
+    return render_template("fund/settings.html", settings=current, form=form, errors=errors, note=note,
+                           asset_types=ASSET_TYPES, plugins=set(REGISTRY), trust_levels=TRUST_LEVELS), status
+
+
+@bp.route("/settings", methods=["POST"])
+def save_settings():
+    """Save asset types, location, scan time and trust level. A new scan time moves the scheduler's jobs (R12)."""
+    import re
+
+    from .. import scheduler
+    from ..config import ASSET_TYPES, DEFAULT_SETTINGS
+    from ..models import log
+
+    errors = []
+    ticked = request.form.getlist("asset_types")
+    if set(ticked) - set(ASSET_TYPES):
+        errors.append("Unknown asset type: " + ", ".join(sorted(set(ticked) - set(ASSET_TYPES))) + ".")
+    asset_types = [t for t in ASSET_TYPES if t in ticked]
+    location = " ".join((request.form.get("location") or "").split())
+    if not location:
+        errors.append("Location can't be empty.")
+    elif len(location) > 100:
+        errors.append("Location must be at most 100 characters.")
+    scan_time = (request.form.get("scan_time") or "").strip()
+    match = re.fullmatch(r"(?:daily\s+)?(\d{1,2}):(\d{2})(?::\d{2})?", scan_time)
+    if not match or int(match.group(1)) > 23 or int(match.group(2)) > 59:
+        errors.append("Scan time must be a time of day such as 07:00.")
+        schedule = None
+    else:
+        schedule = f"daily {int(match.group(1)):02d}:{int(match.group(2)):02d}"
+    trust_level = request.form.get("trust_level", type=int)
+    if trust_level not in (0, 1, 2, 3):
+        errors.append("Pick a trust level from 0 to 3.")
+
+    if errors:
+        stored = {s.key: s.value for s in Setting.query.all()}
+        current = {**DEFAULT_SETTINGS, **{k: v for k, v in stored.items() if v is not None}}
+        form = {"asset_types": asset_types, "location": location, "scan_time": scan_time, "trust_level": trust_level}
+        return _render_settings(form, current, errors, status=400)
+
+    changes = {}
+    for key, value in (("asset_types", asset_types), ("location", location), ("scan_schedule", schedule),
+                       ("trust_level", trust_level)):
+        row = db.session.get(Setting, key)
+        if row is None:
+            row = Setting(key=key, value=DEFAULT_SETTINGS.get(key))
+            db.session.add(row)
+        if row.value != value:
+            changes[key] = {"from": row.value, "to": value}
+            row.value = value
+    if not changes:
+        return redirect(url_for("fund.settings", note="Nothing changed."))
+    log("human", "Settings changed: " + ", ".join(changes), changes=changes)
+    db.session.commit()
+
+    note = "Saved: " + ", ".join(k.replace("_", " ") for k in changes) + "."
+    if "scan_schedule" in changes:
+        moved = scheduler.reschedule_scan(schedule)
+        note += (f" The morning scan now runs {schedule}." if moved
+                 else f" The morning scan will run {schedule} once the server's scheduler starts.")
+    if not asset_types:
+        note += " No asset types are ticked, so the Scout will find nothing."
+    return redirect(url_for("fund.settings", note=note))

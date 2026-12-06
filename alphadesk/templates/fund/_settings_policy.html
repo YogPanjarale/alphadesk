@@ -1,0 +1,33 @@
+{# Fund policy and the other settings, read-only (WP 4A). Editing the policy is WP 5B. Needs `settings` (merged with the defaults). #}
+{% set p = settings.fund_policy or {} %}
+<section class="bg-white rounded-xl shadow-sm p-5 mb-6" aria-label="Fund policy">
+  <h2 class="font-semibold">🔒 Fund policy <span class="text-xs font-normal text-slate-500">(read-only here)</span></h2>
+  <p class="text-sm text-slate-500 mb-3">Hard limits that no agent, rule or trust level may exceed. All money is simulated.</p>
+  <dl class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+    {% if p.get("total_budget") is not none %}<div><dt class="text-slate-500">Total fund budget</dt><dd class="font-mono">${{ "{:,.0f}".format(p.total_budget) }}</dd></div>{% endif %}
+    {% if p.get("max_per_deal") is not none %}<div><dt class="text-slate-500">Maximum per deal</dt><dd class="font-mono">${{ "{:,.0f}".format(p.max_per_deal) }}</dd></div>{% endif %}
+    {% if p.max_share_pct %}
+      <div><dt class="text-slate-500">Maximum share per asset type</dt>
+        <dd>{% for k, pct in p.max_share_pct.items() %}{{ k }} {{ pct }}%{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
+    {% endif %}
+    <div><dt class="text-slate-500">Opening offer</dt><dd>set by the AI, never above fair value</dd></div>
+    {% if p.get("sim_starting_cash") is not none %}<div><dt class="text-slate-500">Simulator starting cash</dt><dd class="font-mono">${{ "{:,.0f}".format(p.sim_starting_cash) }}</dd></div>{% endif %}
+    {% if p.get("sim_daily_loss_stop_pct") is not none %}<div><dt class="text-slate-500">Daily loss stop (simulator)</dt><dd>no new suggestions after a {{ p.sim_daily_loss_stop_pct }}% loss in one day</dd></div>{% endif %}
+  </dl>
+</section>
+
+<details class="bg-white rounded-xl shadow-sm p-5 mb-6">
+  <summary class="cursor-pointer font-semibold">Other settings</summary>
+  <dl class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm mt-3">
+    {% if settings.currency_by_type %}
+      <div><dt class="text-slate-500">Currency by asset type</dt>
+        <dd>{% for k, c in settings.currency_by_type.items() %}{{ k }} {{ c }}{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
+    {% endif %}
+    {% if settings.demo_clock_seconds_per_day is not none %}
+      <div><dt class="text-slate-500">Demo clock</dt><dd>1 simulated day = {{ settings.demo_clock_seconds_per_day }} s</dd></div>
+    {% endif %}
+    {% if settings.watchlist %}
+      <div><dt class="text-slate-500">Market watchlist</dt><dd>{{ settings.watchlist|join(", ") }}</dd></div>
+    {% endif %}
+  </dl>
+</details>

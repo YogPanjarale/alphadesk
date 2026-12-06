@@ -1,13 +1,66 @@
 {% extends "fund/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
 {{ page_title("Settings", "What to scout, how often, how much the AI may do alone, and the fund policy") }}
-{% if settings %}
-  <div class="bg-white rounded-xl shadow-sm p-5 mb-6 font-mono text-sm">
-  {% for k, v in settings.items() %}<p><b>{{ k }}</b>: {{ v }}</p>{% endfor %}
-  </div>
-{% else %}
-  <p class="mb-6 text-slate-500">Run <code>flask --app alphadesk init-db</code> to load the defaults.</p>
+
+{% if note %}
+  <p class="mb-4 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">✓ {{ note }}</p>
 {% endif %}
-{{ todo("4A + 5B", "Editable form: asset types, location, schedule, trust level 0–3, fund policy") }}
+{% if errors %}
+  <div class="mb-4 text-sm bg-rose-50 text-rose-800 border border-rose-200 rounded-lg px-3 py-2" role="alert">
+    <p class="font-medium">⚠ Not saved. Please fix:</p>
+    <ul class="list-disc ml-5">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}
+
+<form method="post" action="{{ url_for('fund.save_settings') }}" class="grid gap-6 mb-8">
+  <fieldset class="bg-white rounded-xl shadow-sm p-5">
+    <legend class="font-semibold px-1">What to scout</legend>
+    <p class="text-sm text-slate-500 mb-3">The Scout looks only at the ticked asset types, in this location.</p>
+    <div class="grid sm:grid-cols-3 gap-2 mb-4">
+    {% for t in asset_types %}
+      <label class="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 hover:bg-slate-50">
+        <input type="checkbox" name="asset_types" value="{{ t }}" {% if t in form.asset_types %}checked{% endif %}>
+        <span class="capitalize">{{ t }}</span>
+        {% if t not in plugins %}<span class="text-xs text-slate-400" title="No data source for this type yet (WP 5E); the Scout skips it">· no source yet</span>{% endif %}
+      </label>
+    {% endfor %}
+    </div>
+    <label class="block text-sm font-medium" for="location">Location</label>
+    <input id="location" name="location" value="{{ form.location }}" maxlength="100" required
+           class="mt-1 border border-slate-300 rounded-lg px-3 py-2 w-full sm:w-80">
+  </fieldset>
+
+  <fieldset class="bg-white rounded-xl shadow-sm p-5">
+    <legend class="font-semibold px-1">Morning scan</legend>
+    <label class="text-sm" for="scan_time">Every day at</label>
+    <input id="scan_time" type="time" name="scan_time" value="{{ form.scan_time }}" required
+           class="ml-2 border border-slate-300 rounded-lg px-3 py-2">
+    <p class="text-sm text-slate-500 mt-2">The Scout, the Appraiser and the market watch run at this time on the server's clock
+      (not the demo clock). To scan right now, use <b>🔎 Scan now</b> on the <a href="{{ url_for('fund.brief') }}" class="underline">Morning brief</a>.</p>
+  </fieldset>
+
+  <fieldset class="bg-white rounded-xl shadow-sm p-5">
+    <legend class="font-semibold px-1">Trust level: how much the AI may do alone</legend>
+    <div class="grid gap-2 mt-2">
+    {% for level, name, text in trust_levels %}
+      <label class="flex items-start gap-3 border rounded-lg px-3 py-2 hover:bg-slate-50 {{ 'border-slate-900' if form.trust_level == level else 'border-slate-200' }}">
+        <input type="radio" name="trust_level" value="{{ level }}" class="mt-1" {% if form.trust_level == level %}checked{% endif %}>
+        <span>
+          <span class="font-medium">{{ level }} · {{ name }}</span>
+          {% if form.trust_level == level %}<span class="text-xs bg-slate-900 text-white rounded px-1.5 ml-1">current</span>{% endif %}
+          <span class="block text-sm text-slate-600">{{ text }}</span>
+        </span>
+      </label>
+    {% endfor %}
+    </div>
+    <p class="text-sm text-slate-500 mt-3">At every level, nothing may break the fund policy or the rulebook, and the AI never pays or buys anything.</p>
+  </fieldset>
+
+  <div>
+    <button class="bg-slate-900 text-white rounded-lg px-5 py-2 hover:bg-slate-700">Save settings</button>
+  </div>
+</form>
+
+{% include "fund/_settings_policy.html" %}
 {% endblock %}
