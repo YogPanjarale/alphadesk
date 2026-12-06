@@ -1,0 +1,103 @@
+{# The approval queue (WP 4D). Rendered inside approvals.html and polled at /approvals/queue. #}
+<p class="mb-4 text-sm text-slate-500">
+  {{ pending|length }} message{{ '' if pending|length == 1 else 's' }} waiting for approval
+  {%- if items|length > pending|length %} · {{ items|length - pending|length }} draft{{ '' if items|length - pending|length == 1 else 's' }} to send{% endif %}
+  · {{ rules|length }} rule change{{ '' if rules|length == 1 else 's' }} waiting
+</p>
+
+<h2 class="text-lg font-semibold mb-3">Messages to sellers</h2>
+{% if items %}
+<div class="space-y-4 mb-8">
+  {% for i in items %}{% set m = i.msg %}
+  <div class="bg-white rounded-xl shadow-sm p-5" id="message-{{ m.id }}">
+    <div class="flex flex-wrap items-center gap-2 text-sm mb-2">
+      {% if m.status == "draft" %}
+        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700">📝 Draft: a person sends it</span>
+      {% else %}
+        <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">⏳ Waiting for approval</span>
+      {% endif %}
+      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600">{{ i.kind|capitalize }}</span>
+      <span class="text-xs uppercase text-slate-400">{{ m.channel }}</span>
+      {% if m.guard_flags %}<span class="px-2 py-0.5 rounded bg-red-100 text-red-800">⚠ {{ m.guard_flags|join(", ") }}</span>{% endif %}
+    </div>
+
+    <div class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm mb-3">
+      <p><span class="text-slate-500">To:</span> <span class="font-medium">{{ i.contact.name if i.contact else "?" }}</span>
+        {% if i.contact and i.contact.address %}<span class="text-slate-400">· {{ i.contact.address }}</span>{% endif %}</p>
+      <p><span class="text-slate-500">Lead:</span>
+        {% if i.lead %}<a class="text-indigo-600 hover:underline" href="{{ url_for('fund.lead', lead_id=i.lead.id) }}">{{ i.lead.title[:70] }}</a>{% else %}none{% endif %}
+        {% if i.deal %}<span class="text-slate-400">· deal #{{ i.deal.id }} ({{ i.deal.stage.replace('_', ' ') }})</span>{% endif %}</p>
+      <p><span class="text-slate-500">Offer in the text:</span> <span class="font-semibold">{{ i.offer or "no amount" }}</span></p>
+      <p><span class="text-slate-500">Asking:</span> {{ i.asking or "?" }} · <span class="text-slate-500">walk-away:</span> {{ i.walk_away or "not set" }}</p>
+    </div>
+
+    {% if m.subject %}<p class="text-sm"><span class="text-slate-500">Subject:</span> {{ m.subject }}</p>{% endif %}
+    <div class="mt-1 whitespace-pre-line text-sm bg-slate-50 border rounded-lg p-3">{{ m.body }}</div>
+    {% if i.reason %}<p class="mt-2 text-xs text-slate-500">Why it is here: {{ i.reason }}</p>{% endif %}
+
+    <div class="mt-4 flex flex-wrap items-start gap-3">
+      <form method="post" action="{{ url_for('fund.approve_and_send', message_id=m.id) }}">
+        <input type="hidden" name="next" value="approvals">
+        <button class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm hover:bg-emerald-700">✓ {{ "Send" if m.status == "draft" else "Approve and send" }}</button>
+      </form>
+
+      <details class="group">
+        <summary class="list-none cursor-pointer px-4 py-2 rounded-lg border text-sm hover:bg-slate-50">✎ Edit</summary>
+        <form method="post" action="{{ url_for('fund.approvals_edit', message_id=m.id) }}" class="mt-3 space-y-2 w-[36rem] max-w-full">
+          {% if m.subject %}
+          <input name="subject" value="{{ m.subject }}" class="w-full border rounded-lg p-2 text-sm">
+          {% endif %}
+          <textarea name="body" rows="7" class="w-full border rounded-lg p-2 text-sm">{{ m.body }}</textarea>
+          <p class="text-xs text-slate-500">The seller reads the last amount as the offer. Any amount above the walk-away price
+            ({{ i.walk_away or "not set" }}), other than quoting the asking price, is refused.</p>
+          <button class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm hover:bg-emerald-700">✓ Save and send</button>
+        </form>
+      </details>
+
+      <details>
+        <summary class="list-none cursor-pointer px-4 py-2 rounded-lg border border-red-200 text-red-700 text-sm hover:bg-red-50">✕ Reject</summary>
+        <form method="post" action="{{ url_for('fund.approvals_reject', message_id=m.id) }}" class="mt-3 flex gap-2">
+          <input name="reason" placeholder="Reason (optional)" class="border rounded-lg p-2 text-sm w-64">
+          <button class="px-4 py-2 rounded-lg bg-red-600 text-white text-sm hover:bg-red-700">✕ Reject message</button>
+        </form>
+      </details>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="mb-8 border-2 border-dashed border-slate-300 rounded-xl p-6 text-center text-slate-500">
+  ✓ No messages waiting. New drafts from the Closer appear here by themselves.
+</div>
+{% endif %}
+
+<h2 class="text-lg font-semibold mb-3">Rule changes that loosen a limit</h2>
+{% if rules %}
+<div class="space-y-3">
+  {% for r in rules %}
+  <div class="bg-white rounded-xl shadow-sm p-5" id="rule-{{ r.id }}">
+    <div class="flex flex-wrap items-center gap-2 text-sm mb-2">
+      <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">⏳ Waiting for approval</span>
+      <span class="font-medium">Rule #{{ r.id }} v{{ r.version }}</span>
+      <span class="text-slate-500">scope: {{ r.scope }} · action: {{ r.action.replace('_', ' ') }} · by {{ (r.author or 'unknown').replace('_', ' ') }}</span>
+    </div>
+    <p class="text-sm font-mono bg-slate-50 border rounded p-2">
+      {%- if r.condition is mapping and r.condition.field is defined %}{{ r.condition.field }} {{ r.condition.op }} {{ r.condition.value }}{% else %}{{ r.condition }}{% endif -%}
+    </p>
+    {% if r.reason %}<p class="text-sm text-slate-600 mt-2">{{ r.reason }}</p>{% endif %}
+    <div class="mt-3 flex gap-3">
+      <form method="post" action="{{ url_for('fund.approvals_rule', rule_id=r.id, decision='approve') }}">
+        <button class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm hover:bg-emerald-700">✓ Approve rule</button>
+      </form>
+      <form method="post" action="{{ url_for('fund.approvals_rule', rule_id=r.id, decision='reject') }}">
+        <button class="px-4 py-2 rounded-lg border border-red-200 text-red-700 text-sm hover:bg-red-50">✕ Reject rule</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center text-slate-500">
+  ✓ No rule changes waiting. Looser rules from the Risk agent (WP 5C) appear here; stricter ones apply at once.
+</div>
+{% endif %}

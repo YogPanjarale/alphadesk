@@ -39,11 +39,9 @@ def default_terms(lead: Lead, valuation: Valuation | None) -> tuple[float, float
 
 
 def _trust_level() -> int:
-    setting = db.session.get(Setting, "trust_level")
-    try:
-        return int(setting.value) if setting is not None else 1
-    except (TypeError, ValueError):
-        return 1
+    from .. import trust  # WP 4D: one place reads the trust level (invalid values count as 1)
+
+    return trust.trust_level()
 
 
 def _item_name(lead: Lead) -> str:

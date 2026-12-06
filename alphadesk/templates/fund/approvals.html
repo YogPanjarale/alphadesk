@@ -1,7 +1,29 @@
 {% extends "fund/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
 {{ page_title("Approvals", "Messages and rule changes waiting for a human click") }}
-<p class="mb-4 text-sm text-slate-500">{{ pending|length }} messages · {{ rules|length }} rule changes waiting</p>
-{{ todo("4D + 5C", "Approve / Edit / Reject for drafts (by trust level) and for rules that loosen a limit") }}
+
+{% if note %}
+<div class="mb-4 rounded-lg px-4 py-3 text-sm {% if note.startswith('Not sent') or note.startswith('Edit refused') or note.startswith('This ') %}bg-amber-50 text-amber-900 border border-amber-200{% else %}bg-emerald-50 text-emerald-900 border border-emerald-200{% endif %}">
+  {% if note.startswith('Not sent') or note.startswith('Edit refused') or note.startswith('This ') %}⚠{% else %}✓{% endif %} {{ note }}
+</div>
+{% endif %}
+
+<div class="mb-6 bg-white rounded-xl shadow-sm p-4 flex items-start justify-between gap-4">
+  <div>
+    <p class="text-sm text-slate-500">Trust level</p>
+    <p class="font-medium">{{ level }} · {{ level_text }}</p>
+    <p class="text-xs text-slate-500 mt-1">
+      0 suggest · 1 approve each · 2 auto first contact · 3 autonomous. Automatic sends also need the walk-away
+      limit and the rule engine to allow them; otherwise the message waits here.
+    </p>
+  </div>
+  <a href="{{ url_for('fund.settings') }}" class="text-sm text-indigo-600 hover:underline whitespace-nowrap">Change in Settings →</a>
+</div>
+
+{# HTMX: refresh the queue every 5 seconds, but not while an edit or reject box is open #}
+<div id="approvals-queue" hx-get="{{ url_for('fund.approvals_queue') }}"
+     hx-trigger="every 5s [!document.querySelector('#approvals-queue details[open]')]">
+  {% include "fund/_approvals_queue.html" %}
+</div>
 {% endblock %}
