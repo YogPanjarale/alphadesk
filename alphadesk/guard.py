@@ -286,12 +286,14 @@ def scan(text: str) -> GuardResult:
     return GuardResult(allowed=allowed, cleaned_text=cleaned, flags=flags, reasons=reasons)
 
 
-def check(text: str) -> GuardResult:
+def check(text: str, deal_id: int | None = None, **context) -> GuardResult:
     """Guard one piece of untrusted text (listing, headline or seller message). Logs a `guard` event with
-    `flags` and `reasons` when it found something (not committed: the caller commits)."""
+    `flags` and `reasons` when it found something (not committed: the caller commits). `deal_id` and
+    `context` (e.g. message_id=…) only go into that event, so the deal's history and replay show it exactly
+    (WP 8D–E); they never change the verdict."""
     result = scan(text)
     if result.flags:
-        _log(text, result)
+        _log(text, result, deal_id=deal_id, **context)
     return result
 
 
@@ -300,12 +302,13 @@ def explain(text: str) -> list[str]:
     return scan(text).reasons
 
 
-def _log(text, result: GuardResult) -> None:
+def _log(text, result: GuardResult, deal_id: int | None = None, **context) -> None:
     try:
         from .models import log
 
         verdict = "blocked" if not result.allowed else "cleaned" if "injection" in result.flags else "flagged"
-        log(AGENT, f"⚠ Guard {verdict} incoming text: {', '.join(result.flags)}", flags=result.flags,
-            reasons=result.reasons, allowed=result.allowed, excerpt=_quote(str(text or "")))
+        log(AGENT, f"⚠ Guard {verdict} incoming text: {', '.join(result.flags)}", deal_id=deal_id,
+            flags=result.flags, reasons=result.reasons, allowed=result.allowed, excerpt=_quote(str(text or "")),
+            **context)
     except RuntimeError:
         pass  # outside an app context (plain unit use): the verdict still stands

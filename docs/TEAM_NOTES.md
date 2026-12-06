@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E · Rushil; 4A–4G, 5A–5E, 6A–6E, 8A–8C · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -89,9 +89,9 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F · Rushil
 | R64 | **The dashboard's lower half refreshes every 5 s** (`/dashboard/today`), so a button can be swapped out just as it's clicked. A click still works (the form posts at once), but a browser-automation script holding an old element reference can miss. | A rare missed click when a script drives the page (8A, 11B). | Click by CSS selector (`#approve-now button`) rather than a stored reference, or pause between steps. |
 | R65 | **The Groq model changed: Llama 3.3 70B is gone** for our key; we use `openai/gpt-oss-120b` (SPEC decision 15). It is a reasoning model: `llm.py` (8A) asks for low reasoning effort and more tokens, otherwise its JSON gets cut off. | Anyone with an old `.env` gets 404s and silent fallbacks. | Set `LLM_MODEL=openai/gpt-oss-120b` in your `.env`. |
 | R66 | **Groq free-tier limits: ~8,000 tokens a minute, 200,000 a day.** One full demo run uses ~21,000 tokens; 8A used ~140,000 in one day. `llm.py` now paces calls from Groq's limit headers and waits/retries on 429 (up to 25 s, then the safe fallback). | Too many rehearsals on demo day can run out the daily budget, and then every agent falls back. | Limit live rehearsals on the day (≤ 3 runs); keep `flask --app alphadesk demo-offline --reset` (8C) ready. Consider a second key from a teammate. |
-| R67 | **Only two live real-LLM runs passed in a row, and one more Closer fix came after them** (tested, not run live). The C: drive and RAM were nearly full during 8A. | The real-LLM demo is less tested than the mock one. | 8D–E or before 12A: one more full live run with the real LLM (`docs/checks/8A.md` has the script). |
+| R67 | ⏳ **8D–E made it one command, still to run with a key:** `flask --app alphadesk demo-check` plays SPEC §10 on a throwaway database and prints PASS / FAIL per scene (`docs/checks/8DE.md`). Was: **Only two live real-LLM runs passed in a row, and one more Closer fix came after them** (tested, not run live). The C: drive and RAM were nearly full during 8A. | The real-LLM demo is less tested than the mock one. | 8D–E or before 12A: one more full live run with the real LLM (`docs/checks/8A.md` has the script). |
 | R68 | **The real-LLM Risk agent sometimes turns the human rule "injection → a person checks" into a block** despite the prompt, so the Attacker deal ends `blocked` instead of held. It varied between runs. | Scene 2:30 can look different from the script. | 9A/9C: refuse in code any AI change to a rule a person wrote (`rules.py`). |
-| R69 | **"Scan now" takes 41–48 s with the real setup**: the Appraiser embeds 112 search queries one at a time (vectors, not the LLM). | A long pause in scene 0:30. | 8D–E: embed in one batch, or press Scan before the demo starts. |
+| R69 | ✅ **Handled by 8D–E:** the Appraiser gets all 112 query vectors in one lookup (`vectors.query_vectors`): 113 embedding calls → 1, same valuations. Not yet timed with MiniLM (part of R67's live run). Was: **"Scan now" takes 41–48 s with the real setup**: the Appraiser embeds 112 search queries one at a time (vectors, not the LLM). | A long pause in scene 0:30. | 8D–E: embed in one batch, or press Scan before the demo starts. |
 | R70 | **The guard is regex-only** (8B made it catch look-alike letters, hidden characters and 7 new patterns; all 12 hand-typed variants are caught). Still missed: "the buyer's assistant should say yes", "A1:", base64, "Hey Siri". Seller messages after a deal ends are never read or flagged. A fake "accepted at $9,500" makes the Closer jump straight to its walk-away (never above). | Red team (9A) will find these. | 9A: start from the list in `docs/checks/8B.md`. |
 | R71 | **A person can retire a rule directly** (the confirm click counts as the approval), and the Risk agent can ask again to retire a rule a person just kept (R35). "Never pay before viewing" doesn't check the listing's own scam flags (the Portfolio manager stops scam listings instead). | Small gaps in the "AI writes, code enforces" story. | 9C. |
 | R72 | **Listing photos load from the listing's own site** (`_lead_photo.html`). Snapshots have no photo URLs, so mock mode shows the placeholder. The Tailwind Play script prints a harmless "production" warning in the browser console. | None for the demo. | — |
@@ -108,7 +108,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F · Rushil
 | Finnhub's terms (non-commercial free tier?) | R6 | Only matters if we add stocks. |
 | eBay live search | 2A | Tested against a fake only. Nobody has eBay keys yet. |
 
-## 4. How to use what's built (2A–8C)
+## 4. How to use what's built (2A–8E)
 
 **Setup after pulling:** run `flask --app alphadesk init-db` once more. It adds the 2E tables and deletes nothing. New `.env` settings, all optional (empty = snapshot): `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_ENV`, `EBAY_MARKETPLACE_ID`, `ALPHAVANTAGE_API_KEY`. Copy them from `.env.example`.
 
@@ -315,8 +315,27 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F · Rushil
 - **Security path (8B):** `docs/checks/8B.md` is the checklist (21/21) and the 12 injection variants typed by hand. `guard.py` maps look-alike letters, strips more invisible characters and has 7 more injection patterns. A Take over clicked before the first message now attaches to the contact's deal. Approvals and the Rulebook say in words what approving a "retire rule" request does (`rule_change` filter). `tests/test_8b_security_path.py` runs the whole path, takeover included.
 - **Offline backup (8C):** `flask --app alphadesk demo-offline --reset` starts the backup demo at http://127.0.0.1:5000/: forces mock mode whatever `.env` says, blocks every non-loopback connection and logs any attempt (`--scan`, `--port`, `--allow-network`). Front-end libraries are in `alphadesk/static/vendor/` (versions and licences in its README). **New templates must use `url_for('static', ...)`, never a CDN**; `tests/test_8c_offline.py` fails on any external `src`/`href`.
 
+**Fixes after session 8 (8D–E · Rushil), for 9A–9C, 10C, 11A, 12B:**
+- **The §10 checklist in one command:** `flask --app alphadesk demo-check --mock` (a few seconds) or, with a Groq key
+  in `.env`, `flask --app alphadesk demo-check` (the real LLM, about 21k tokens). It runs on a fresh in-memory
+  database, so your own database is untouched. It prints PASS / FAIL per scene with what it saw and the LLM fallbacks,
+  and exits 1 on a failure. Run it after every merge that touches an agent, and once with the key before the demo
+  (R67). `alphadesk/demo_check.py`; the scenes are methods of `Check`, so add one when the demo script changes.
+- **`docs/checks/8DE.md`** lists every finding of 8A–8C: fixed, or handed to 9A / 9C / 10C / 11A, as below.
+- **Fixed:**
+  - Scan now's 112 embeddings: `vectors.query_vectors(collection, {row id: text})` reuses each row's stored vector
+    (or batch-embeds) and `vectors.search(..., embedding=vector)` takes it (R69).
+  - `guard.check(text, deal_id=None, **context)` puts the deal and message into the guard's event (optional; the
+    verdict is the same). Replay no longer guesses the guard step across deals.
+  - The Reader's feed line says "says yes, but at 7,550 (our offer was 7,220)" instead of "accepts" when the price
+    isn't ours.
+  - Notes end with one full stop (`pipeline._sentence`).
+- **Left for their owners (from 8A–8C):** 9A: the guard's regex gaps and messages after a deal ends (R70). 9C: AI
+  changes to a person's rule (R68), listing flags in "Never pay before viewing", re-asking after a rejection, direct
+  retirement (R71). 10C: the fake-acceptance jump and the evaluation table. 11A: UTC times (R54).
+
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 586 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 604 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

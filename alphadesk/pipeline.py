@@ -31,6 +31,12 @@ NEGOTIATION_LOCK = threading.RLock()
 MARKETS_LOCK = threading.RLock()
 
 
+def _sentence(text: str) -> str:
+    """End a note with exactly one full stop (rule reasons often end with their own, WP 8D–E)."""
+    text = (text or "").rstrip()
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
 def _one_at_a_time(lock):
     def wrap(fn):
         @functools.wraps(fn)
@@ -248,7 +254,7 @@ def _dispatch(deal: Deal, step, reply_to: int | None = None) -> tuple[Message | 
     if step.action == "blocked":
         closer.record(deal, step, None, reply_to)
         set_stage(deal, "blocked", CLOSER, step.reason[:1].upper() + step.reason[1:])
-        return None, f"Nothing sent: {step.reason}."
+        return None, _sentence(f"Nothing sent: {step.reason}")
     msg = closer.write(deal, step)
     level = trust.trust_level()
     outcome, reasons = _send_rule(msg, deal, step.kind, level)
@@ -442,7 +448,7 @@ def node_portfolio_manager(state: dict) -> dict:
         plan = portfolio_manager.Plan(None, "planning failed")
     if plan.deal is None:
         db.session.commit()
-        return {"plan": plan, "note": f"The Portfolio manager decided not to pursue this lead: {plan.reason}."}
+        return {"plan": plan, "note": _sentence(f"The Portfolio manager decided not to pursue this lead: {plan.reason}")}
     return {"plan": plan}
 
 

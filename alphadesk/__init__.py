@@ -35,6 +35,10 @@ def create_app(config: dict | None = None) -> Flask:
 
     offline.register_cli(app)
 
+    from . import demo_check  # WP 8D–E: `flask --app alphadesk demo-check` plays SPEC §10 and prints PASS / FAIL
+
+    demo_check.register_cli(app)
+
     @app.cli.command("scan")
     def scan():
         """Run the Scout and the Appraiser once now, like the "Scan now" button (WP 3A, 3B)."""

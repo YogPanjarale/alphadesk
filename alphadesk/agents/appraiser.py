@@ -62,10 +62,11 @@ GRAPH_ATTRS = {
 SIZE_ATTR = {"property": "size_sqft", "business": "annual_net_profit_aed"}
 
 
-def appraise(lead: Lead) -> Valuation:
-    """Value one saved lead. Adds the Valuation to the session (not committed) and logs it."""
+def appraise(lead: Lead, query_vector: list[float] | None = None) -> Valuation:
+    """Value one saved lead. Adds the Valuation to the session (not committed) and logs it.
+    `query_vector`: the lead's search vector if appraise_many already has it (WP 8D–E, R69)."""
     graph = build_graph(lead.asset_type, lead.currency, include=lead)
-    matches = vector_matches(lead)
+    matches = vector_matches(lead, embedding=query_vector)
     extra = [(c, round(score * VECTOR_WEIGHT, 3)) for c, score in matches if not _rules_apply(lead, c)]
     comps = comparables(graph, lead, extra_comparables=extra)
     valuation = _value(lead, comps)
@@ -83,7 +84,10 @@ def appraise(lead: Lead) -> Valuation:
 def appraise_many(leads: list[Lead]) -> list[Valuation]:
     """Value several leads (e.g. after a scan) and commit. Indexes new listings in the vector DB first."""
     vectors.sync("listings")
-    valuations = [appraise(lead) for lead in leads]
+    # One lookup for every lead's search vector instead of embedding 112 queries one by one (R69: ~40 s).
+    query_vectors = vectors.query_vectors("listings", {lead.id: vectors.listing_text(lead) for lead in leads
+                                                       if lead.id is not None})
+    valuations = [appraise(lead, query_vector=query_vectors.get(lead.id)) for lead in leads]
     db.session.commit()
     return valuations
 
@@ -215,12 +219,14 @@ def _rules_apply(a: Lead, b: Lead) -> bool:
     return bool(keys) and all((x.attributes or {}).get(k) for x in (a, b) for k in keys)
 
 
-def vector_matches(lead: Lead) -> list[tuple[Lead, float]]:
+def vector_matches(lead: Lead, embedding: list[float] | None = None) -> list[tuple[Lead, float]]:
     """Saved listings the vector DB finds similar to this one: same asset type and currency, not flagged,
-    score >= VECTOR_MIN_SCORE. (lead, cosine score), best first. [] when the vector DB is empty or off."""
+    score >= VECTOR_MIN_SCORE. (lead, cosine score), best first. [] when the vector DB is empty or off.
+    `embedding`: the lead's query vector, if already known (vectors.query_vectors)."""
     currency = lead.currency or "USD"
     hits = vectors.search("listings", vectors.listing_text(lead), k=VECTOR_K,
-                          where={"asset_type": lead.asset_type, "currency": currency, "untrusted": False})
+                          where={"asset_type": lead.asset_type, "currency": currency, "untrusted": False},
+                          embedding=embedding)
     found = []
     for hit in hits:
         if hit.score < VECTOR_MIN_SCORE or hit.row_id == lead.id:

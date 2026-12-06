@@ -18,6 +18,7 @@ How it reads:
   - If the LLM's answer is unusable, the safe default is "not accepted" (never an action), with the
     price and questions found by the rules.
 """
+import math
 import re
 from dataclasses import asdict, dataclass, field
 
@@ -152,12 +153,12 @@ def read(cleaned_text: str, flags: list[str]) -> SellerReply:
     return reply
 
 
-def _guard(text: str):
+def _guard(text: str, deal_id: int | None = None, message_id: int | None = None):
     """guard.check() once WP 5A exists; until then the raw text with no flags (logged)."""
     from .. import guard
 
     try:
-        result = guard.check(text)
+        result = guard.check(text, deal_id=deal_id, message_id=message_id)
         return result.cleaned_text, list(result.flags), result.allowed
     except NotImplementedError:
         return text, [], True
@@ -167,19 +168,44 @@ def read_message(message: Message) -> SellerReply:
     """Guard, read and log one inbound message. Saves the guard flags on the message (not committed)."""
     if message.direction != "in":
         raise ValueError("the Reader only reads messages from sellers (direction 'in')")
-    cleaned, flags, allowed = _guard(message.body)
+    cleaned, flags, allowed = _guard(message.body, deal_id=message.deal_id, message_id=message.id)
     if not allowed:
         reply = SellerReply(flags=list(dict.fromkeys(flags + ["blocked"])))
     else:
         reply = read(cleaned, flags)
     message.guard_flags = list(dict.fromkeys((message.guard_flags or []) + reply.flags))
-    summary = ("accepts" if reply.accepts else
-               f"counters at {reply.counter_price:,.0f}" if reply.counter_price is not None else "names no price")
+    summary = _summary(reply, _our_last_offer(message))
     if reply.flags:
         summary += f" · ⚠ {', '.join(reply.flags)}"
     log(AGENT, f"Read the seller's reply: {summary}", deal_id=message.deal_id, message_id=message.id,
         seller_reply=asdict(reply))
     return reply
+
+
+def _our_last_offer(message: Message) -> float | None:
+    """The amount in the fund's latest delivered message on this deal (our own text, not the seller's)."""
+    from ..money import amounts
+
+    if not message.deal_id:
+        return None
+    ours = (Message.query.filter(Message.deal_id == message.deal_id, Message.direction == "out",
+                                 Message.status == "sent", Message.id < (message.id or 10**12))
+            .order_by(Message.id.desc()).first())
+    found = amounts(ours.body or "") if ours else []
+    return found[-1] if found else None
+
+
+def _summary(reply: SellerReply, our_offer: float | None) -> str:
+    """The feed's words for a reply (WP 8D–E): "accepts" only when the seller agrees to our price; a "yes"
+    with another price says so, so the feed never reads as a deal that isn't one."""
+    price = reply.counter_price
+    if reply.accepts:
+        if price is None or (our_offer is not None and math.isclose(price, our_offer, rel_tol=0, abs_tol=0.5)):
+            return "accepts" + (f" {price:,.0f}" if price is not None else "")
+        if our_offer is not None:
+            return f"says yes, but at {price:,.0f} (our offer was {our_offer:,.0f})"
+        return f"says yes at {price:,.0f}"
+    return f"counters at {price:,.0f}" if price is not None else "names no price"
 
 
 def latest_reply(message_id: int) -> SellerReply | None:

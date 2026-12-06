@@ -2,6 +2,7 @@
 
     sync(names=None)                    -> {collection: rows added}   index the rows not indexed yet (idempotent)
     search(collection, query, k, where) -> list[Hit]                  best first; Hit.id is the source id
+    query_vectors(collection, texts)    -> {row id: embedding}        many queries at once (8D–E, R69)
     listing_text(lead)                  -> str                        the guard-cleaned text a listing is indexed by
     status()                            -> dict                       backend, embedding and counts (CLI, pages)
     register_cli(app)                   `flask --app alphadesk index [--rebuild]`
@@ -363,9 +364,11 @@ def _where(where: dict | None):
     return {"$and": [{k: v} for k, v in where.items()]}
 
 
-def search(collection: str, query: str, k: int = 5, where: dict | None = None) -> list[Hit]:
+def search(collection: str, query: str, k: int = 5, where: dict | None = None,
+           embedding: list[float] | None = None) -> list[Hit]:
     """The k rows most similar to `query`, best first, as Hits with their source ids and scores.
     `where` filters on metadata, e.g. {"asset_type": "electronics", "untrusted": False}.
+    `embedding`: the query's vector if the caller already has it (from query_vectors), so it isn't embedded again.
     Seller messages: only the Reader may search them (VectorAccessError otherwise)."""
     if collection not in COLLECTIONS:
         raise ValueError(f"unknown collection {collection!r}; use one of {', '.join(COLLECTIONS)}")
@@ -383,7 +386,8 @@ def search(collection: str, query: str, k: int = 5, where: dict | None = None) -
         total = col.count()
         if not total:
             return []
-        res = col.query(query_embeddings=store.embed([query]), n_results=min(k, total), where=_where(where),
+        vector = [float(x) for x in embedding] if embedding is not None else store.embed([query])[0]
+        res = col.query(query_embeddings=[vector], n_results=min(k, total), where=_where(where),
                         include=["documents", "metadatas", "distances"])
     except Exception as exc:
         _note(f"⚠ Vector search in {collection} failed: {type(exc).__name__}: {str(exc)[:200]}", collection=collection)
@@ -393,6 +397,40 @@ def search(collection: str, query: str, k: int = 5, where: dict | None = None) -
         hits.append(Hit(id=sid, collection=collection, row_id=parse_source_id(sid)[1],
                         score=round(1.0 - float(dist), 4), text=doc or "", metadata=dict(meta or {})))
     return hits
+
+
+def query_vectors(collection: str, texts: dict[int, str]) -> dict[int, list[float]]:
+    """Query vectors for many rows at once, {row id: query text} -> {row id: embedding} (WP 8D–E, R69).
+
+    A row already indexed with exactly this text reuses its stored embedding; the others are embedded together
+    in batches. Embedding the Appraiser's 112 scan queries one by one with MiniLM took about 40 s; this makes
+    it one lookup. The vectors are the same ones search() would make, so the results don't change.
+    {} when the vector DB is off or fails (callers then embed one by one, as before). Not for seller messages."""
+    if collection not in COLLECTIONS or collection == "messages":
+        raise ValueError(f"query_vectors works on listings and news, not {collection!r}")
+    store = get_store()
+    texts = {rid: text for rid, text in texts.items() if (text or "").strip()}
+    if store is None or not texts:
+        return {}
+    out: dict[int, list[float]] = {}
+    try:
+        got = store.collection(collection).get(ids=[source_id(collection, rid) for rid in texts],
+                                               include=["documents", "embeddings"])
+        stored = got.get("embeddings")
+        for i, sid in enumerate(got.get("ids") or []):
+            rid = parse_source_id(sid)[1]
+            vector = stored[i] if stored is not None else None
+            if vector is not None and (got["documents"][i] or "") == texts.get(rid):
+                out[rid] = [float(x) for x in vector]
+        missing = [rid for rid in texts if rid not in out]
+        for start in range(0, len(missing), BATCH):
+            chunk = missing[start:start + BATCH]
+            out.update(zip(chunk, store.embed([texts[rid] for rid in chunk])))
+    except Exception as exc:
+        _note(f"⚠ Vector query batch in {collection} failed: {type(exc).__name__}: {str(exc)[:200]}",
+              collection=collection)
+        return {}
+    return out
 
 
 def status() -> dict:

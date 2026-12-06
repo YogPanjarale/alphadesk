@@ -97,7 +97,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | ✅ 8A (Yog) | Run SPEC §10 end to end with the real LLM, twice | All scenes work, two runs in a row |
 | ✅ 8B (Yog) | Security path: Attacker caught, Scammer blocked, new rule, next scam blocked automatically | It works live with human takeover |
 | ✅ 8C (Yog) | Mock mode: the full demo runs without an LLM key or the internet (snapshots and fixed replies) | It runs offline, as a backup |
-| 8D–E | Fix whatever 8A–8C found | The checklist is all green |
+| ✅ 8D–E (Rushil) | Fix whatever 8A–8C found | The checklist is all green |
 
 ## Phase 4 · Prove it (sessions 9–10)
 

@@ -208,7 +208,8 @@ def _deal_events(deal) -> list[Event]:
         picked.add(i)
         if node_of(e) == "reader":
             for j in range(i - 1, max(i - 4, -1), -1):  # the guard check of this reply
-                if node_of(rows[j]) == "guard":
+                # since 8D–E the guard logs the deal; older logs have none, so they're still matched by position
+                if node_of(rows[j]) == "guard" and rows[j].deal_id in (None, deal.id):
                     picked.add(j)
                     break
             for j in range(i + 1, min(i + 8, len(rows))):  # the Risk agent's review of it
