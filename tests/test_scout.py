@@ -22,8 +22,9 @@ def app():
         yield app
 
 
-def snapshot_count():
-    return sum(len(load_snapshot(t)) for t in LEAD_TYPES)
+def snapshot_count(types=LEAD_TYPES):
+    """Listings in the snapshots of the given types that have a plug-in."""
+    return sum(len(load_snapshot(t)) for t in types if t in REGISTRY)
 
 
 def by_title(part):
@@ -33,7 +34,7 @@ def by_title(part):
 def test_one_scan_fills_the_leads_table(app):
     """PLAN.md 'done when'."""
     new = scout.run_scan(scout.enabled_asset_types())
-    assert len(new) == snapshot_count() == Lead.query.count()
+    assert len(new) == snapshot_count(scout.enabled_asset_types()) == Lead.query.count()
     assert all(lead.id for lead in new)
 
 
@@ -130,11 +131,11 @@ def test_broken_plugin_and_unknown_types_do_not_stop_the_scan(app, monkeypatch):
             raise RuntimeError("site down")
 
     monkeypatch.setitem(REGISTRY, "property", Broken())
-    new = scout.run_scan(["property", "car", "business"])  # no business plug-in yet (5E)
+    new = scout.run_scan(["property", "car", "yacht"])  # a type with no plug-in
     assert new and {lead.asset_type for lead in new} == {"car"}
     events = Event.query.filter_by(agent="scout").all()
     assert any("Plug-in property failed" in e.message for e in events)
-    assert any(e.data.get("no_plugin_yet") == ["business"] for e in events)
+    assert any(e.data.get("no_plugin_yet") == ["yacht"] for e in events)
 
 
 def test_scan_uses_location_and_asset_types_from_settings(app):
@@ -152,7 +153,7 @@ def test_scan_now_button(app):
     assert resp.status_code == 302 and "/brief?scanned=" in resp.headers["Location"]
     page = client.get(resp.headers["Location"]).get_data(as_text=True)
     assert "Scan finished" in page and "🔥" in page and "below fair value" in page  # Scan now also appraises (3B)
-    assert Lead.query.count() == snapshot_count()
+    assert Lead.query.count() == snapshot_count(scout.enabled_asset_types())
 
 
 def test_cli_scan(app):
@@ -175,4 +176,4 @@ def test_scheduler_never_starts_in_tests(app):
 
 
 def test_scan_job_runs_the_scout(app):
-    assert scheduler.scan_job(app) == snapshot_count()
+    assert scheduler.scan_job(app) == snapshot_count(scout.enabled_asset_types())

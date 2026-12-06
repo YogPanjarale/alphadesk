@@ -32,6 +32,8 @@ GROUP_KEYS = {
     "car": ("make", "model", "year"),
     "bike": ("make", "model", "year"),
     "property": ("area", "bedrooms"),
+    "business": ("category",),  # WP 5E
+    "other": ("brand", "model"),  # WP 5E
 }
 MIN_GROUP = 3  # the lead plus at least 2 others, or no quick discount
 
