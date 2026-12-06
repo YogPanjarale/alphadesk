@@ -451,9 +451,9 @@ Last updated: 7 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 - **12A (`docs/slides/README.md`):** `pip install python-pptx` then `python docs/slides/build_deck.py` writes
   `docs/slides/AlphaDesk.pptx` (13 slides, notes on each). Every number is in `NUMBERS` at the top, with its source;
   slide 8 now gives the 10E playbook result as in-sample. **Still to do by the team:** names and IDs (slide 13 and
-  README), check the AI disclosure slide and delete its amber banner, names in the speaker notes. There is also an
-  untracked `docs/AlphaDesk_Presentation.pptx` + `docs/SLIDES_DRAFT.md` in someone's main checkout (11 slides,
-  5 speakers): pick one deck and delete the other so the team rehearses one.
+  README), check the AI disclosure slide and delete its amber banner, names in the speaker notes. **This is the
+  only deck** (decided 7 Dec, Rushil): an earlier 11-slide draft (`AlphaDesk_Presentation.pptx`, `SLIDES_DRAFT.md`)
+  was never committed and is dropped.
 - **Still by hand:** 11B (record the backup video), 12B (rehearse twice, 5 minutes), 12C (submit before 14 Dec).
 
 - If you change a snapshot listing (title or price), re-label it in `data/eval/labelled.json`;

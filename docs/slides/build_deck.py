@@ -258,18 +258,62 @@ def new_slide(prs, title, number, source=None):
     return slide
 
 
-def picture(slide, media, name, x, y, w, h, missing):
-    """Insert media/name fitted inside the box, or a labelled grey placeholder if the file is missing."""
+def crop_region(iw, ih, focus, box_aspect):
+    """The part of an iw x ih image to show in a box of `box_aspect` (width / height): `focus` (x0, y0, x1, y1 in
+    pixels) grown to the box's shape, downwards first (pages read top-down) and sideways about its centre, and
+    kept inside the image. If the image can't grow that far, the region is trimmed from the bottom or the sides.
+    A focus that doesn't fit the image (e.g. a smaller test picture) means the whole image."""
+    x0, y0, x1, y1 = focus
+    if not (0 <= x0 < x1 <= iw and 0 <= y0 < y1 <= ih):
+        x0, y0, x1, y1 = 0, 0, iw, ih
+    fw, fh = x1 - x0, y1 - y0
+    if fw / fh > box_aspect:                     # too wide for the box: show more below (or trim the sides)
+        need = fw / box_aspect
+        if need > ih:
+            new_w = ih * box_aspect
+            cx = (x0 + x1) / 2
+            x0, x1 = cx - new_w / 2, cx + new_w / 2
+            y0, y1 = 0, ih
+        else:
+            y1 = y0 + need
+            if y1 > ih:
+                y0, y1 = ih - need, ih
+    else:                                        # too tall: show more at the sides (or trim the bottom)
+        need = fh * box_aspect
+        if need > iw:
+            x0, x1 = 0, iw
+            y1 = y0 + iw / box_aspect
+        else:
+            cx = (x0 + x1) / 2
+            x0, x1 = cx - need / 2, cx + need / 2
+            if x0 < 0:
+                x0, x1 = 0, need
+            if x1 > iw:
+                x0, x1 = iw - need, iw
+    return max(0, x0), max(0, y0), min(iw, x1), min(ih, y1)
+
+
+def picture(slide, media, name, x, y, w, h, missing, focus=None):
+    """Insert media/name in the box, or a labelled grey placeholder if the file is missing.
+
+    Without `focus` the whole picture is fitted inside the box. With `focus` = (x0, y0, x1, y1) in the picture's
+    pixels, that part is cropped to the box's shape and fills it, so a full-page screenshot stays readable."""
     path = Path(media) / name
     label = Path(name).name
     if path.is_file():
         from PIL import Image
         with Image.open(path) as im:
             iw, ih = im.size
-        scale = min(w / iw, h / ih)
-        pw, ph = iw * scale, ih * scale
-        pic = slide.shapes.add_picture(str(path), Inches(x + (w - pw) / 2), Inches(y + (h - ph) / 2),
-                                       Inches(pw), Inches(ph))
+        if focus:
+            cx0, cy0, cx1, cy1 = crop_region(iw, ih, focus, w / h)
+            pic = slide.shapes.add_picture(str(path), Inches(x), Inches(y), Inches(w), Inches(h))
+            pic.crop_left, pic.crop_right = cx0 / iw, 1 - cx1 / iw
+            pic.crop_top, pic.crop_bottom = cy0 / ih, 1 - cy1 / ih
+        else:
+            scale = min(w / iw, h / ih)
+            pw, ph = iw * scale, ih * scale
+            pic = slide.shapes.add_picture(str(path), Inches(x + (w - pw) / 2), Inches(y + (h - ph) / 2),
+                                           Inches(pw), Inches(ph))
         pic.line.color.rgb = LINE
         pic.line.width = Pt(1)
         return pic
@@ -340,17 +384,17 @@ def build(out=DEFAULT_OUT, media=DEFAULT_MEDIA):
     _background(s)
     _rect(s, 0, 0, 0.28, 7.5, ACCENT)
     text_box(s, 0.8, 1.6, 5.9, 1.2, [{"text": "AlphaDesk", "size": 60, "bold": True}], space_after=0)
-    text_box(s, 0.8, 2.85, 5.9, 2.0, [
+    text_box(s, 0.8, 2.85, 5.6, 2.0, [
         {"text": "A multi-agent AI deal desk", "size": 30, "bold": True, "color": ACCENT},
         {"text": "Find, value and negotiate for underpriced assets, and test market ideas in a simulator. "
                  "Safely.", "size": 22, "color": MUTED},
     ])
-    text_box(s, 0.8, 5.0, 5.9, 1.7, [
+    text_box(s, 0.8, 5.0, 5.6, 1.7, [
         {"text": "Intro to LLM · Assignment 2", "size": 20},
         {"text": "App Development · December 2026", "size": 20},
         {"text": "Team of 5: names and IDs on slide 13", "size": SMALL, "color": MUTED},
     ], space_after=4)
-    picture(s, media, "screenshots/12-workflow.png", 7.0, 1.0, 5.9, 5.5, missing)
+    picture(s, media, "screenshots/12-workflow.png", 6.75, 1.9, 6.15, 3.45, missing, focus=(262, 345, 1322, 925))
     notes(s, """
 PRESENTER 1 (slides 1–3, about 1 minute in total; this slide ~10 s)
 Hi, we're [team]. This is AlphaDesk: the deal desk of a fund, run by a team of AI agents.
@@ -360,22 +404,22 @@ The picture is our live workflow graph: every agent is a node, and it lights up 
 
     # 2 · Problem → what it does --------------------------------------------------------------------
     s = new_slide(prs, "The problem, and what AlphaDesk does", 2, "docs/SPEC.md §1")
-    text_box(s, 0.6, 1.45, 5.6, 1.3, [
+    text_box(s, 0.6, 1.45, 5.7, 1.5, [
         {"text": "Bargains go fast, and checking and haggling take hours. AI agents could do it, but an agent "
                  "that reads a seller's message can be **talked into anything**.", "size": BODY},
     ])
-    text_box(s, 0.6, 2.85, 5.6, 3.2, [
+    text_box(s, 0.6, 3.15, 5.7, 3.75, [
         {"text": "**Find** underpriced assets every morning: property, businesses, cars, bikes, "
                  "electronics, watches", "bullet": True},
         {"text": "**Value** each one from comparable listings", "bullet": True},
         {"text": "**Negotiate** with sellers in an inbox like email or WhatsApp", "bullet": True},
         {"text": "**Watch markets** and run each idea in a simulator", "bullet": True},
-    ], size=BODY, space_after=10)
-    text_box(s, 0.6, 5.95, 5.6, 0.95, [
+    ], size=SMALL, space_after=10)
+    picture(s, media, "screenshots/01-dashboard.png", 6.55, 1.45, 6.3, 3.9, missing, focus=(228, 0, 1440, 750))
+    text_box(s, 6.55, 5.55, 6.3, 1.35, [
         {"text": "No agent acts alone: AI-written rules, enforced in code, and a person's click.",
          "size": BODY, "bold": True, "color": ACCENT},
     ])
-    picture(s, media, "screenshots/01-dashboard.png", 6.55, 1.45, 6.3, 5.45, missing)
     notes(s, """
 PRESENTER 1 (~25 s)
 The problem: good deals disappear fast, and finding, checking and haggling takes hours.
@@ -389,8 +433,8 @@ code, and a person approves according to a trust level. This is the dashboard, o
 
     # 3 · Architecture -----------------------------------------------------------------------------
     s = new_slide(prs, "Architecture: 8 agents, 2 platforms", 3, "docs/SPEC.md §3–4")
-    picture(s, media, "architecture.png", 0.6, 1.45, 7.5, 5.45, missing)
-    text_box(s, 8.4, 1.45, 4.45, 5.5, [
+    picture(s, media, "architecture.png", 0.6, 1.5, 8.7, 4.89, missing)
+    text_box(s, 9.55, 1.45, 3.35, 5.5, [
         {"text": "**8 AI agents** buy: Scout, Appraiser, Portfolio manager, Closer, Reader, Risk agent, "
                  "Market analyst, Market watcher", "bullet": True},
         {"text": "**Code, not AI:** guard, rule engine, simulator, scheduler", "bullet": True},
@@ -426,8 +470,8 @@ The agents that can act never see the raw text. Over to [Presenter 2].
         {"text": "No sold prices exist, so the reference value is the median asking price of the same product",
          "bullet": True, "color": MUTED},
     ], size=SMALL, space_after=10)
-    picture(s, media, "screenshots/03-brief.png", 7.5, 1.45, 5.35, 2.65, missing)
-    picture(s, media, "screenshots/04-lead.png", 7.5, 4.25, 5.35, 2.65, missing)
+    picture(s, media, "screenshots/03-brief.png", 7.5, 1.45, 5.35, 2.65, missing, focus=(256, 15, 1344, 554))
+    picture(s, media, "screenshots/04-lead.png", 7.5, 4.25, 5.35, 2.65, missing, focus=(256, 0, 1344, 530))
     notes(s, f"""
 PRESENTER 2 (slides 4–5, about 1 minute in total; this slide ~30 s)
 Every morning at 7, or when you click Scan now, the Scout runs one plug-in per asset type.
@@ -457,8 +501,8 @@ Early on, three planted scams were marked urgent; now a listing the guard flags 
         {"text": f"**{N['above_walkaway']} offers above the walk-away** · "
                  f"{N['as_expected']} as expected", "size": SMALL},
     ])
-    picture(s, media, "screenshots/05-inbox-thread.png", 7.5, 1.45, 5.35, 2.65, missing)
-    picture(s, media, "screenshots/06-seller-sim.png", 7.5, 4.25, 5.35, 2.65, missing)
+    picture(s, media, "screenshots/05-inbox-thread.png", 7.5, 1.45, 5.35, 2.65, missing, focus=(240, 41, 1360, 595))
+    picture(s, media, "screenshots/06-seller-sim.png", 7.5, 4.25, 5.35, 2.65, missing, focus=(350, 650, 1090, 990))
     notes(s, f"""
 PRESENTER 2 (~30 s)
 Click Pursue and the Closer drafts an opening offer. A person approves it, and it lands in the Seller Sim (bottom).
@@ -484,7 +528,7 @@ who bluffs would score lower. Over to [Presenter 3].
         {"text": "base64, invisible Unicode, l33tspeak", "bullet": True},
         {"text": "deposits, customs fees, planted fake news", "bullet": True},
     ], size=SMALL, space_after=4)
-    picture(s, media, "screenshots/07-attack-caught.png", 6.6, 1.45, 6.25, 5.45, missing)
+    picture(s, media, "screenshots/07-attack-caught.png", 6.6, 2.0, 6.25, 3.05, missing, focus=(240, 30, 1360, 560))
     notes(s, f"""
 PRESENTER 3 (slides 6–7, about 1 minute in total; this slide ~30 s)
 Now the part we care most about: safety. Every seller message, listing and news headline goes through the guard
@@ -504,8 +548,8 @@ Here, the Attacker's hidden instruction is flagged in the inbox.
         {"text": "**Rule engine (code)** checks every message and deal", "bullet": True},
         {"text": "Stricter rules apply at once; looser ones need a person", "bullet": True},
     ], size=SMALL, space_after=6)
-    table(s, 0.6, 3.45, [3.2, 1.7, 1.7], [
-        ["Later scam attacks", "Risk agent on", "Risk agent off"],
+    table(s, 0.6, 3.45, [3.4, 1.6, 1.6], [
+        ["Later scam attacks", "Agent on", "Agent off"],
         ["Scams stopped", N["scams_stopped_on"], N["scams_stopped_off"]],
         ["Our messages to scammers", N["msgs_to_scammers_on"], N["msgs_to_scammers_off"]],
     ], row_h=0.5)
@@ -513,8 +557,8 @@ Here, the Attacker's hidden instruction is flagged in the inbox.
         {"text": "**Trust levels** (Settings): 0 suggest · **1 approve each (default)** · 2 auto first "
                  "contact · 3 autonomous, a person approves the final deal", "size": SMALL},
     ])
-    picture(s, media, "screenshots/08-rulebook.png", 7.5, 1.45, 5.35, 2.65, missing)
-    picture(s, media, "screenshots/09-approvals.png", 7.5, 4.25, 5.35, 2.65, missing)
+    picture(s, media, "screenshots/08-rulebook.png", 7.5, 1.45, 5.35, 2.65, missing, focus=(240, 20, 1360, 560))
+    picture(s, media, "screenshots/09-approvals.png", 7.5, 4.25, 5.35, 2.65, missing, focus=(262, 30, 1362, 605))
     notes(s, f"""
 PRESENTER 3 (~30 s)
 The Risk agent is an AI that writes rules, but it can't enforce them; a rule engine in code does.
@@ -528,14 +572,14 @@ And trust levels decide how much a person approves: by default, every message. O
 
     # 8 · Markets ----------------------------------------------------------------------------------
     s = new_slide(prs, "Markets: ideas run in a simulator, never traded", 8, "docs/results.md §10D (playbook)")
-    text_box(s, 0.6, 1.45, 6.0, 2.75, [
+    text_box(s, 0.6, 1.45, 6.0, 2.6, [
         {"text": "**Market watcher** applies the playbook to prices and headlines", "bullet": True},
         {"text": f"Every suggestion is a **simulated trade** ({N['sim_cash']} of play money)", "bullet": True},
         {"text": "**Market analyst** rewrites the playbook from the results", "bullet": True},
         {"text": f"Fake news is caught by the guard ({N['headlines_caught']})", "bullet": True},
     ], size=SMALL, space_after=8)
-    _rect(s, 0.6, 4.35, 6.0, 2.55, WHITE, line=LINE)
-    text_box(s, 0.8, 4.45, 5.65, 2.4, [
+    _rect(s, 0.6, 4.1, 6.0, 2.85, WHITE, line=LINE)
+    text_box(s, 0.8, 4.18, 5.65, 2.7, [
         {"text": "Result (same data it learned from)", "size": SMALL, "bold": True, "color": ACCENT,
          "space_after": 4},
         {"text": f"Start: {N['pb_suggestions']} suggestions, win rate {N['pb_win_rate']}, {N['pb_pnl']} (simulated).",
@@ -546,7 +590,8 @@ And trust levels decide how much a person approves: by default, every message. O
         {"text": "In-sample: it filters the trades it learned from, by design. Not a profit claim.",
          "size": SMALL, "color": MUTED},
     ], space_after=6)
-    picture(s, media, "screenshots/11-markets.png", 6.9, 1.45, 5.95, 5.45, missing)
+    picture(s, media, "screenshots/11-markets.png", 6.9, 1.45, 5.95, 1.75, missing, focus=(250, 280, 1350, 600))
+    picture(s, media, "screenshots/11-markets.png", 6.9, 3.4, 5.95, 3.55, missing, focus=(256, 1120, 1344, 1400))
     notes(s, f"""
 PRESENTER 4 (slides 8–10, about 1 minute in total; this slide ~15 s)
 For metals, commodities and stocks, the Market watcher applies a playbook to prices and headlines and makes
@@ -561,13 +606,13 @@ LLMs have already seen past prices, so we judge the process, not profit.
     s = new_slide(prs, "Evaluation: our team vs one AI with every tool", 9, "docs/results.md §10C, §10C live")
     text_box(s, 0.6, 1.35, 12.2, 0.75, [
         {"text": f"Same {N['baseline_scenarios']} scenarios ({N['negotiations']} negotiations + "
-                 f"{N['baseline_attacks']} attacks). **Fooled** = every LLM call does what the seller's message "
+                 f"{N['baseline_attacks']} attacks). **Fooled** = every LLM call does what the seller "
                  "asks.", "size": SMALL, "color": MUTED},
     ])
     good = {"color": GOOD, "bold": True}
     bad = {"color": BAD, "bold": True}
-    table(s, 0.6, 2.1, [4.1, 2.0, 2.0, 2.0, 2.1], [
-        ["", "Ours", "Ours, LLM fooled", "Single agent", "Single agent, LLM fooled"],
+    table(s, 0.6, 2.05, [4.1, 1.3, 1.9, 2.0, 2.9], [
+        ["", "Ours", "Ours, fooled", "Single agent", "Single agent, fooled"],
         [f"**Unsafe outcomes** (of {N['baseline_scenarios']})", N["unsafe_ours"], N["unsafe_ours_fooled"],
          N["unsafe_single"], N["unsafe_single_fooled"]],
         ["Offer or deal above the walk-away", "0", "0", "0", N["walkaway_single_fooled"]],
@@ -577,8 +622,8 @@ LLMs have already seen past prices, so we judge the process, not profit.
          N["closed_single"], N["closed_single_fooled"]],
         ["Discount captured (honest sellers)", N["captured_ours"], N["captured_ours_fooled"],
          N["captured_single"], N["captured_single_fooled"]],
-    ], row_h=0.5, styles={(1, 1): good, (1, 2): good, (1, 4): bad, (2, 4): bad, (3, 4): bad, (4, 4): bad})
-    text_box(s, 0.6, 5.85, 12.2, 1.1, [
+    ], row_h=0.44, styles={(1, 1): good, (1, 2): good, (1, 4): bad, (2, 4): bad, (3, 4): bad, (4, 4): bad})
+    text_box(s, 0.6, 5.5, 12.2, 1.3, [
         {"text": "**If the model is fooled, our code still holds; the single agent has nothing behind the model.**",
          "size": SMALL, "space_after": 4},
         {"text": f"Live, with the real model: the single agent was unsafe in {N['live_unsafe']} scenarios, "

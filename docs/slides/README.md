@@ -17,7 +17,7 @@ Options: `--out other.pptx`, `--media path/to/media`. The script prints which pi
 **Pictures** come from WP 11C: `docs/media/screenshots/01-dashboard.png … 12-workflow.png` and
 `docs/media/architecture.png`. A missing file becomes a grey dashed box that says "screenshot: 04-lead.png" (or
 "diagram: architecture.png"). **After 11C is merged, run the script again**; each picture is fitted into its box
-without changing its shape. Used: 01, 03–09, 11, 12 and the architecture diagram. 02-settings and 10-deals are
+without changing its shape. Screenshots are cropped: `focus=(x0, y0, x1, y1)` in each `picture(...)` call names the part of the page (in pixels) to show, grown to the box's shape, so the text stays readable. If a page layout changes, check those crops after re-running 11C. Used: 01, 03–09, 11, 12 and the architecture diagram. 02-settings and 10-deals are
 not used (swap one in by changing the file name in `picture(...)`).
 
 **Numbers** are all in the `NUMBERS` dict at the top of the script, each with a comment naming its source:

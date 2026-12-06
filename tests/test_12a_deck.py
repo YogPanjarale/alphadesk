@@ -100,3 +100,16 @@ def test_numbers_on_the_slides_come_from_results_md(builder):
     for key in ("captured_all", "appraiser_error", "unsafe_single_fooled", "msgs_to_scammers_off",
                 "faith_live_llm", "pb_pnl", "pb_pnl_after", "pb_change", "faith_mock_statements"):
         assert n[key] in results, key
+
+
+def test_crop_region_fits_the_box_and_stays_inside_the_picture(builder):
+    crop = builder.crop_region
+    # A wide focus grows downwards to the box's shape.
+    assert crop(1440, 1100, (240, 0, 1360, 500), 2.0) == (240, 0, 1360, 560.0)
+    # A tall focus grows sideways about its centre, kept inside the picture.
+    x0, y0, x1, y1 = crop(1440, 1100, (0, 0, 400, 400), 2.0)
+    assert (x0, x1, y0, y1) == (0, 800, 0, 400)
+    # Near the bottom it grows upwards instead.
+    assert crop(1440, 1100, (0, 900, 1440, 1100), 1440 / 300)[1:] == (800, 1440, 1100)
+    # A focus that doesn't fit the picture means the whole picture.
+    assert crop(160, 100, (240, 20, 1360, 520), 1.6) == (0, 0, 160, 100)
