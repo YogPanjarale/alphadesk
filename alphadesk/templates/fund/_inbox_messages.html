@@ -1,5 +1,6 @@
 {# WP 4C: one conversation from the fund's point of view: "out" (fund → seller) is ours, "in" (seller → fund) is theirs.
-   Polled every 3 s by fund/inbox_thread.html. Drafts and pending messages are shown but were never delivered. #}
+   Polled every 3 s by fund/inbox_thread.html. Drafts and pending messages are shown but were never delivered.
+   WP 5A: under each seller message, the guard's reasons (recomputed by the `guard_reasons` filter). #}
 {% from "fund/_inbox_macros.html" import flag_badges, status_label %}
 {% if not messages %}
   <p class="text-center text-sm text-slate-400 py-10">No messages yet. Pursue a lead with this seller to start the conversation.</p>
@@ -13,6 +14,8 @@
                   {% if not delivered %}bg-white/70 border-2 border-dashed border-slate-400 {{ 'line-through text-slate-400' if m.status == 'rejected' }}
                   {% elif mine %}bg-[#d9fdd3]{% else %}bg-white{% endif %}">
         {% if m.guard_flags and not mine %}<div class="mb-1 flex flex-wrap gap-1">{{ flag_badges(m.guard_flags) }}</div>{% endif %}
+        {% set why = [] if mine else m.body|guard_reasons %}
+        {% if why %}<ul class="mb-1 text-[11px] text-amber-900 space-y-0.5" data-guard-reasons>{% for r in why %}<li>🛡 Guard: {{ r }}</li>{% endfor %}</ul>{% endif %}
         <p class="whitespace-pre-line text-sm">{{ m.body }}</p>
         <p class="text-[11px] text-slate-500 text-right mt-1">
           {{ m.created_at.strftime("%H:%M") }}
@@ -51,6 +54,8 @@
         </div>
       </header>
       {% if m.guard_flags and not mine %}<div class="px-4 pt-2 flex flex-wrap gap-1">{{ flag_badges(m.guard_flags) }}</div>{% endif %}
+      {% set why = [] if mine else m.body|guard_reasons %}
+      {% if why %}<ul class="px-4 pt-1 text-xs text-amber-900 space-y-0.5" data-guard-reasons>{% for r in why %}<li>🛡 Guard: {{ r }}</li>{% endfor %}</ul>{% endif %}
       <p class="whitespace-pre-line text-sm px-4 py-3">{{ m.body }}</p>
       {% if mine and m.status in ("draft", "pending_approval") %}
         <p class="px-4 pb-3 text-xs"><a href="{{ url_for('fund.approvals') }}" class="text-sky-700 underline">Not delivered yet · review it in Approvals →</a></p>

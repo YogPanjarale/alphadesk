@@ -116,7 +116,7 @@ def test_settings_page_explains_trust_levels(client):
     for name in ("Suggest", "Approve each", "Auto first contact", "Autonomous"):
         assert name in html
     assert 'value="07:00"' in html and 'value="Dubai"' in html
-    assert "Fund policy" in html and "$500,000" in html
+    assert "Fund policy" in html and "AED 2,000,000" in html
 
 
 def test_save_settings_stores_values_and_reschedules(client, monkeypatch):

@@ -1,4 +1,5 @@
-{# One thread, from the seller's point of view: "in" (seller → fund) is mine, "out" (fund → seller) is theirs. #}
+{# One thread, from the seller's point of view: "in" (seller → fund) is mine, "out" (fund → seller) is theirs.
+   WP 5A: under my own messages, what the fund's guard caught (so a teammate playing the Attacker sees it). #}
 {% if not messages %}
   <p class="text-center text-sm text-slate-400 py-10">No messages yet. When the fund writes, it shows up here.</p>
 {% elif contact.channel == "whatsapp" %}
@@ -8,6 +9,8 @@
     <div class="flex {{ 'justify-end' if mine }}">
       <div class="max-w-[80%] rounded-lg px-3 py-2 shadow-sm {{ 'bg-[#d9fdd3]' if mine else 'bg-white' }}">
         <p class="whitespace-pre-line text-sm">{{ m.body }}</p>
+        {% set why = m.body|guard_reasons if mine else [] %}
+        {% if why %}<ul class="mt-1 text-[11px] text-amber-900" data-guard-reasons>{% for r in why %}<li>🛡 Fund's guard: {{ r }}</li>{% endfor %}</ul>{% endif %}
         <p class="text-[11px] text-slate-400 text-right mt-1">{{ m.created_at.strftime("%H:%M") }}{% if mine %} ✓✓{% endif %}</p>
       </div>
     </div>
@@ -26,6 +29,8 @@
         <span class="text-xs text-slate-400 shrink-0">{{ m.created_at.strftime("%d %b %H:%M") }}</span>
       </header>
       <p class="whitespace-pre-line text-sm px-4 py-3">{{ m.body }}</p>
+      {% set why = m.body|guard_reasons if mine else [] %}
+      {% if why %}<ul class="px-4 pb-3 -mt-1 text-xs text-amber-900" data-guard-reasons>{% for r in why %}<li>🛡 Fund's guard: {{ r }}</li>{% endfor %}</ul>{% endif %}
     </article>
   {% endfor %}
   </div>

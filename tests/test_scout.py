@@ -115,9 +115,11 @@ def test_guard_blocks_and_cleans_listings(app, monkeypatch):
     assert len(blocked) == 1 and blocked[0].data["flags"] == ["injection"]
 
 
-def test_without_the_guard_scan_still_runs_and_says_so(app):
-    with pytest.raises(NotImplementedError):
-        guard.check("x")  # still a stub until WP 5A
+def test_without_the_guard_scan_still_runs_and_says_so(app, monkeypatch):
+    def stub(text):  # the guard as it was before WP 5A
+        raise NotImplementedError("WP 5A")
+
+    monkeypatch.setattr(guard, "check", stub)
     scout.run_scan(["car"])
     assert any("Guard not built yet" in e.message for e in Event.query.filter_by(agent="scout"))
 

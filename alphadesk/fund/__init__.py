@@ -294,6 +294,15 @@ def _inbox_mailto(contact: Contact, messages: list[Message]) -> str:
     return f"mailto:{quote(contact.address or '', safe='@+')}" + (f"?{query}" if query else "")
 
 
+@bp.app_template_filter("guard_reasons")
+def _guard_reasons(text) -> list[str]:
+    """WP 5A: why the guard flags a seller's text, shown in both threads (fund inbox and Seller Sim).
+    Recomputed with guard.explain() (rules only, no logging, no LLM), since Message stores only the flags."""
+    from .. import guard
+
+    return guard.explain(text)
+
+
 @bp.route("/inbox/<int:contact_id>")
 def inbox_thread(contact_id):
     """WP 4C: one conversation, as an email thread or a WhatsApp chat. Opening it marks seller messages read."""
