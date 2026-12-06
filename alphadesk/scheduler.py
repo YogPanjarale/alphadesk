@@ -1,4 +1,5 @@
-"""Background jobs (WP 3A): the morning scan at the time in Settings ("scan_schedule", default "daily 07:00").
+"""Background jobs (WP 3A): the morning scan at the time in Settings ("scan_schedule", default "daily 07:00"),
+and the market watch at the same time (WP 3E: fetch prices and news, apply the playbook).
 The daily market review (WP 6C) can add its job here with `add_job`.
 
 The scheduler starts on the web server's first request, so tests, `flask init-db` and other CLI commands
@@ -14,6 +15,7 @@ from apscheduler.triggers.cron import CronTrigger
 
 DEFAULT_TIME = (7, 0)
 SCAN_JOB_ID = "morning_scan"
+MARKET_JOB_ID = "market_watch"
 
 _lock = threading.Lock()
 _scheduler: BackgroundScheduler | None = None
@@ -34,6 +36,14 @@ def scan_job(app) -> int:
 
     with app.app_context():
         return len(morning_scan())
+
+
+def market_job(app) -> int:
+    """The market watch (WP 3E), run inside an app context. Returns the number of new suggestions."""
+    from .pipeline import market_watch
+
+    with app.app_context():
+        return len(market_watch())
 
 
 def _schedule_text(app) -> str | None:
@@ -59,6 +69,8 @@ def start(app) -> BackgroundScheduler | None:
         scheduler = BackgroundScheduler(daemon=True)
         scheduler.add_job(scan_job, CronTrigger(hour=hour, minute=minute), args=[app], id=SCAN_JOB_ID,
                           replace_existing=True, coalesce=True, misfire_grace_time=3600)
+        scheduler.add_job(market_job, CronTrigger(hour=hour, minute=minute), args=[app], id=MARKET_JOB_ID,
+                          replace_existing=True, coalesce=True, misfire_grace_time=3600)
         scheduler.start()
         _scheduler = scheduler
         app.logger.info("Scheduler started: morning scan daily at %02d:%02d", hour, minute)
@@ -70,7 +82,8 @@ def reschedule_scan(schedule_text: str) -> bool:
     if _scheduler is None:
         return False
     hour, minute = parse_schedule(schedule_text)
-    _scheduler.reschedule_job(SCAN_JOB_ID, trigger=CronTrigger(hour=hour, minute=minute))
+    for job_id in (SCAN_JOB_ID, MARKET_JOB_ID):
+        _scheduler.reschedule_job(job_id, trigger=CronTrigger(hour=hour, minute=minute))
     return True
 
 

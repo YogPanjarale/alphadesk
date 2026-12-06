@@ -34,6 +34,17 @@ def create_app(config: dict | None = None) -> Flask:
         new = morning_scan()
         print(f"{len(new)} new leads, {sum(lead.urgent for lead in new)} urgent.")
 
+    @app.cli.command("watch-markets")
+    def watch_markets():
+        """Fetch prices and news, then let the Market watcher apply the playbook (WP 3E)."""
+        from .pipeline import market_watch
+
+        new = market_watch()
+        for s in new:
+            print(f"  {s.side.upper():4} {s.asset}: entry {s.entry:,}, target {s.target:,}, stop {s.stop:,} "
+                  f"({s.confidence:.0%})")
+        print(f"{len(new)} new suggestion(s).")
+
     @app.cli.command("persona-replies")
     def persona_replies():
         """Every AI seller persona with an unanswered fund message replies once (WP 3D)."""
@@ -58,6 +69,9 @@ def create_app(config: dict | None = None) -> Flask:
         for key, value in DEFAULT_SETTINGS.items():
             if db.session.get(Setting, key) is None:
                 db.session.add(Setting(key=key, value=value))
+        from .agents.market_watcher import seed_playbook
+
+        seed_playbook()  # WP 3E: the hand-written starting playbook, only if there is none
         db.session.commit()
         print("Database ready.")
 

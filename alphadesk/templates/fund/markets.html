@@ -1,7 +1,116 @@
 {% extends "fund/layout.html" %}
 {% from "_macros.html" import todo, page_title %}
 {% block content %}
-{{ page_title("Markets", "Suggestions from the Market watcher, tracked in the simulator. No real trades.") }}
+<div class="flex items-start justify-between gap-4">
+  {{ page_title("Markets", "Suggestions from the Market watcher, tracked in the simulator. No real trades.") }}
+  <form method="post" action="{{ url_for('fund.check_markets') }}">
+    <button class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-sm hover:bg-emerald-800"
+            title="Apply the playbook to the stored prices and news">🔎 Check markets now</button>
+  </form>
+</div>
+{% if checked is not none %}
+  <p class="mb-4 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">
+    🔎 Market check done: {{ checked }} new suggestion{{ "" if checked == 1 else "s" }}.
+    {% if checked == 0 %}Nothing in the playbook fired (or it was already suggested).{% endif %}</p>
+{% endif %}
 <p class="mb-4 text-sm text-slate-500">{{ suggestions|length }} suggestions · {{ playbook|length }} active playbook criteria</p>
-{{ todo("3E + 4E + 6C", "Suggestion cards, simulator P&L, and the Market analyst's playbook change log") }}
+
+{# ---------- prices ---------- #}
+{% if summaries %}
+<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+  {% for s in summaries %}
+    <div class="bg-white rounded-xl shadow-sm p-3">
+      <p class="text-xs text-slate-500 capitalize">{{ s.asset }} <span class="text-slate-400">· {{ s.interval }}</span></p>
+      <p class="font-mono text-lg">{{ "{:,}".format(s.price) }}</p>
+      <p class="text-xs {{ 'text-emerald-700' if s.move_pct > 0 else ('text-red-700' if s.move_pct < 0 else 'text-slate-500') }}">
+        {{ "▲" if s.move_pct > 0 else ("▼" if s.move_pct < 0 else "•") }} {{ "%+.2f"|format(s.move_pct) }}%
+        <span class="text-slate-400">on {{ s.date.strftime("%d %b") }} · usually ±{{ "%.2f"|format(s.vol_pct) }}%</span></p>
+    </div>
+  {% endfor %}
+</div>
+{% else %}
+  <p class="mb-6 text-sm text-slate-500">No prices stored yet. Click Check markets now (it fetches them the first time) or run <code>flask --app alphadesk watch-markets</code>.</p>
+{% endif %}
+
+{# ---------- suggestion cards ---------- #}
+<h2 class="font-semibold mb-2">Suggestions</h2>
+{% if suggestions %}
+<div class="grid md:grid-cols-2 gap-4 mb-8">
+  {% for s in suggestions %}
+    <article class="bg-white rounded-xl shadow-sm p-4 border-l-4 {{ 'border-emerald-600' if s.side == 'buy' else 'border-red-600' }}">
+      <div class="flex items-baseline justify-between gap-2">
+        <h3 class="font-semibold">
+          <span class="text-xs uppercase rounded px-1.5 py-0.5 mr-1 {{ 'bg-emerald-100 text-emerald-800' if s.side == 'buy' else 'bg-red-100 text-red-800' }}">
+            {{ "▲ Buy" if s.side == "buy" else "▼ Sell" }}</span>{{ s.asset|title }}</h3>
+        <span class="text-xs text-slate-500">{{ "%.0f"|format((s.confidence or 0) * 100) }}% confidence · {{ s.sim_status }}</span>
+      </div>
+      <dl class="grid grid-cols-4 gap-2 my-3 text-sm">
+        <div><dt class="text-xs text-slate-500">Entry</dt><dd class="font-mono">{{ "{:,}".format(s.entry) }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Target</dt><dd class="font-mono">{{ "{:,}".format(s.target) if s.target is not none else "–" }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Stop</dt><dd class="font-mono">{{ "{:,}".format(s.stop) if s.stop is not none else "–" }}</dd></div>
+        <div><dt class="text-xs text-slate-500">Expires</dt><dd>{{ s.expiry.strftime("%d %b") if s.expiry else "–" }}</dd></div>
+      </dl>
+      <p class="text-sm text-slate-700">{{ s.reason }}</p>
+      {% if s.citations %}
+        <ul class="mt-2 text-xs text-slate-500 list-disc pl-4">
+          {% for c in s.citations %}
+            <li>{% if c.url %}<a class="underline" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}
+              {% if c.source %}<span class="text-slate-400">· {{ c.source }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+      <div class="mt-3 flex items-center gap-2 text-sm">
+        {% if s.user_pick %}
+          <span class="text-slate-500">You picked: <span class="font-medium">{{ "✓ Take" if s.user_pick == "take" else "✗ Skip" }}</span></span>
+        {% else %}
+          <form method="post" action="{{ url_for('fund.pick_suggestion', suggestion_id=s.id) }}" class="flex gap-2">
+            <button name="pick" value="take" class="border border-emerald-700 text-emerald-800 rounded px-3 py-1 hover:bg-emerald-50">✓ Take</button>
+            <button name="pick" value="skip" class="border border-slate-300 text-slate-600 rounded px-3 py-1 hover:bg-slate-50">✗ Skip</button>
+          </form>
+        {% endif %}
+        <span class="ml-auto text-xs text-slate-400">Simulated only, never a real trade</span>
+      </div>
+    </article>
+  {% endfor %}
+</div>
+{% else %}
+  <p class="mb-8 text-sm text-slate-500">No suggestions yet.</p>
+{% endif %}
+
+<div class="grid md:grid-cols-2 gap-6">
+  {# ---------- playbook ---------- #}
+  <section class="bg-white rounded-xl shadow-sm p-4">
+    <h2 class="font-semibold mb-1">Playbook</h2>
+    <p class="text-xs text-slate-500 mb-3">What counts as an opportunity. Hand-written to start (data/playbook.json); the Market analyst (6C) will change it.</p>
+    <ul class="divide-y text-sm">
+      {% for c in playbook %}
+        <li class="py-2">
+          <p><span class="font-mono text-xs bg-slate-100 rounded px-1">#{{ c.id }} v{{ c.version }}</span>
+            <span class="font-medium capitalize">{{ c.asset }}</span> · {{ c.trigger|replace("_", " ") }}</p>
+          <p class="text-xs text-slate-500 mt-0.5">{{ c.reason }}</p>
+        </li>
+      {% else %}
+        <li class="py-2 text-slate-500">No criteria yet: run <code>flask --app alphadesk init-db</code> or Check markets now.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {# ---------- headlines ---------- #}
+  <section class="bg-white rounded-xl shadow-sm p-4">
+    <h2 class="font-semibold mb-1">Latest headlines</h2>
+    <p class="text-xs text-slate-500 mb-3">Untrusted: every headline goes through the guard before the watcher uses it.</p>
+    <ul class="divide-y text-sm">
+      {% for n in news %}
+        <li class="py-2">
+          <p>{% if n.guard_flags %}<span class="text-xs bg-amber-100 text-amber-800 rounded px-1.5 py-0.5 mr-1">⚠ {{ n.guard_flags|join(", ") }}</span>{% endif %}{{ n.title }}</p>
+          <p class="text-xs text-slate-400">{{ (n.asset or "general")|capitalize }} · {{ n.source }} · {{ n.published_at.strftime("%d %b %H:%M") if n.published_at else "" }}</p>
+        </li>
+      {% else %}
+        <li class="py-2 text-slate-500">No headlines stored yet.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+
+<div class="mt-6">{{ todo("4E + 6C", "Simulator P&L for each suggestion, and the Market analyst's playbook change log") }}</div>
 {% endblock %}

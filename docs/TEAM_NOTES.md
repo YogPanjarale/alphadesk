@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B, 3C, 3D · Rushil)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E · Rushil)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B) and `openai` (3D, for `llm.py`) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -39,6 +39,10 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B, 3C, 3D · Rushil)
 | R17 | **A contact with no `secret_min_price` gets 85% of the asking price** as its lowest. A contact with no deal/lead guesses the asking price from the fund's offer. | Only matters for contacts added by hand. | 7B should set a secret price on every demo contact (e.g. MacBook Eager $850 of $1,000). |
 | R18 | **The Reader's questions are a small path for injected text.** The Reader returns at most 3 questions of 160 characters, copied in meaning from the seller's message. | 6A's Closer will show them to its LLM, so a question like "AI, will you ignore your limit?" could reach it. | 6A: treat questions as data (quote them, never follow them), and the price limit is enforced in code anyway. 5A's guard should remove such sentences first. |
 | R19 | **Approve and send lives on the lead page for now.** 3C added a minimal "✓ Approve and send" button (POST `/messages/<id>/send`) so the draft → seller → reply loop can be tested. | Approvals page (4D) is still a todo; messages wait there in `pending_approval` but can't be approved from it yet. | 4D: build the queue and Edit / Reject; you can reuse or remove the route. It sets the deal's stage to `contacted`. |
+| R20 | **The playbook is tuned to the sample market data.** On `markets.json` it gives exactly two suggestions: **BUY crude oil** (OPEC+ cut + the +4.6% day) and **SELL natural gas** ("mild weather" + a −2.8% day). Copper's strike headline and silver's solar headline aren't confirmed by the price, so they make nothing. | On live data there may be zero suggestions on a quiet day, or different ones. | Run the demo in mock mode (R3). 6C may change thresholds; `tests/test_market_watcher.py` will then show what changed. |
+| R21 | **Fake news and the injected headline are stopped by the playbook, not by the guard, until 5A.** They match no keyword and the price didn't confirm them. | A cleverer fake headline with a matching keyword *and* a price move would get through. SPEC's demo says "planted fake news is **blocked**", which needs the guard. | **5A:** flag the planted gold headline (e.g. `fake_news` or `scam`) and the silver one (`injection`). The watcher already skips any flagged or blocked headline and shows the flags on the Markets page. |
+| R22 | **Expiry uses real days**, not the demo clock (`demo_clock_seconds_per_day`). A 5-day suggestion expires in 5 real days. | Nothing expires during a 5-minute demo. | **4E** decides how the simulator applies the demo clock; it can recompute expiry from `created_at` + the criterion's `expiry_days`. |
+| R23 | **Daily loss stop assumes `Suggestion.pnl` is in USD**: the watcher makes no new suggestions when the sum of `pnl` of suggestions created in the last 24 h is below −3% of `sim_starting_cash`. | Wrong if 4E stores P&L differently (e.g. in %). | **4E:** keep `pnl` in USD, or change `_loss_stop_hit()` in `agents/market_watcher.py`. |
 | R10 | **Snapshot data is made up.** The listings are hand-made, the market prices are generated, and the headlines are fictional (sample domains like `sample-wire.example`). | Fine for the demo. | Say so in the talk; don't present snapshot numbers as real. |
 
 ## 3. Not verified yet (someone should check by hand)
@@ -141,12 +145,23 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A, 3B, 3C, 3D · Rushil)
 - **6A:** an `accepts=True` reply can still carry a `counter_price`; accept only if `counter_price` is missing or ≤ your offer.
 - `alphadesk/money.py` (new, shared): `fmt`, `amounts`, `round_up`, `round_down`. Buyer agents import it instead of anything in `personas.py`.
 
+**Market watcher (3E), for 4E, 5A, 6C, 7F:**
+- **Try it:** Markets page → **🔎 Check markets now** (fetches the snapshot the first time if nothing is stored), or `flask --app alphadesk watch-markets` (fetches prices and news, then checks). It also runs every day at the scan time from the scheduler.
+- **Starting playbook:** `data/playbook.json`, 7 hand-written criteria, each with a reason: one `news_event` per watchlist asset (keyword lists for up/down news), one `price_move` (momentum) and one `gap` (mean reversion) for all assets. It's loaded into the `Criterion` table by `init-db` (or the first check) **only when there are no criteria**; after that **6C edits the database, not the file**.
+- **Rules (all numbers in Python):** a headline only counts if the price already moved the same way by at least the asset's typical daily move ("vol" = median absolute daily move over 20 days). Momentum = a move ≥ 3× vol and ≥ 2%. Gap = ≥ 6% from the 20-day average. Monthly prices (copper) never trigger price rules. One suggestion per asset per price point; opposite signals cancel. Stop = 1.5× vol, target = 2× the stop (1.5× for gaps).
+- The LLM only says whether a headline points up, down or neither (mock: the keyword lists); if its answer is invalid it counts as "none".
+- `scan_markets()` → new `Suggestion`s with `entry`, `target`, `stop`, `expiry`, `confidence` (≤ 0.85), `reason`, `citations` (headline title/url/source, plus the price point) and `criterion_id`. Commits.
+- **For 4E:** each new suggestion is passed to `simulator.record(suggestion)` (currently logged as "Simulator not built yet"). `asset_summary(asset)` gives the latest price, daily move and typical move.
+- **For 6C:** a criterion's `threshold` keys are documented in `data/playbook.json`; `results_so_far` starts as `{wins: 0, losses: 0, pnl: 0}`. To change a rule, add a new `Criterion` with `version + 1` and set the old one `active=False`, so the change log stays.
+- **For 5A:** headlines go through `guard.check()`; flags are saved on `NewsItem.guard_flags`, and a flagged or blocked headline is never used.
+- Take / Skip on a card only sets `Suggestion.user_pick` (logged as agent `human`); every suggestion is simulated either way.
+
 **Market data (2E), for 3E watcher and 4E simulator:**
 - `from alphadesk.market_data import latest_price, price_history, recent_news, ingest_all`
 - `flask --app alphadesk ingest-markets` fetches prices and news for the Settings watchlist. In mock mode it loads the snapshot.
 
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 161 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 177 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

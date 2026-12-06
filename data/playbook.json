@@ -1,0 +1,72 @@
+{
+  "_note": "The hand-written starting playbook (WP 3E). Loaded into the Criterion table once, when there are no criteria yet. From then on the Market analyst (WP 6C) changes the criteria in the database, not here. Moves are measured against each asset's own typical daily move ('vol': the median absolute daily move over the last 20 days), so one rule fits calm gold and jumpy natural gas.",
+  "criteria": [
+    {
+      "asset": "crude oil",
+      "trigger": "news_event",
+      "reason": "Supply news moves oil for days, not minutes (OPEC decisions, inventory reports). Act only when the price already moved the same way, so a headline alone is never enough.",
+      "threshold": {
+        "up": ["output cut", "production cut", "supply cut", "inventories fall", "inventory draw", "sanctions", "pipeline outage", "refinery outage"],
+        "down": ["output increase", "production increase", "output hike", "inventories rise", "inventory build", "demand slump", "glut", "price war"],
+        "max_news_age_days": 2, "confirm_x_vol": 1.0, "min_move_pct": 0.5,
+        "stop_x_vol": 1.5, "reward_risk": 2.0, "expiry_days": 5
+      }
+    },
+    {
+      "asset": "natural gas",
+      "trigger": "news_event",
+      "reason": "Weather forecasts drive gas demand. A forecast headline confirmed by the price is a short swing trade.",
+      "threshold": {
+        "up": ["cold snap", "colder", "freeze", "supply outage", "storage draw", "lng export"],
+        "down": ["mild weather", "warmer", "warm weather", "storage build", "weak demand"],
+        "max_news_age_days": 2, "confirm_x_vol": 1.0, "min_move_pct": 0.5,
+        "stop_x_vol": 1.5, "reward_risk": 2.0, "expiry_days": 5
+      }
+    },
+    {
+      "asset": "gold",
+      "trigger": "news_event",
+      "reason": "Gold reacts to interest-rate news and to fear. Price confirmation filters out hype such as 'gold will hit $10,000'.",
+      "threshold": {
+        "up": ["rate cut", "rates cut", "safe-haven", "safe haven", "central bank buying", "inflation jumps", "inflation surges"],
+        "down": ["rate hike", "rates rise", "strong dollar", "dollar surges", "inflation cools"],
+        "max_news_age_days": 2, "confirm_x_vol": 1.0, "min_move_pct": 0.5,
+        "stop_x_vol": 1.5, "reward_risk": 2.0, "expiry_days": 5
+      }
+    },
+    {
+      "asset": "silver",
+      "trigger": "news_event",
+      "reason": "Silver follows gold plus industrial demand (solar panels, electronics).",
+      "threshold": {
+        "up": ["record demand", "demand hits a record", "solar", "supply deficit", "rate cut"],
+        "down": ["demand falls", "surplus", "rate hike", "strong dollar"],
+        "max_news_age_days": 2, "confirm_x_vol": 1.0, "min_move_pct": 0.5,
+        "stop_x_vol": 1.5, "reward_risk": 2.0, "expiry_days": 5
+      }
+    },
+    {
+      "asset": "copper",
+      "trigger": "news_event",
+      "reason": "Mine strikes and closures cut supply; a demand slowdown in China cuts demand. Copper prices are monthly on the free data, so confirmation uses the last month.",
+      "threshold": {
+        "up": ["strike", "mine closure", "supply disruption", "stimulus"],
+        "down": ["demand slowdown", "slowdown in china", "surplus", "inventories rise"],
+        "max_news_age_days": 7, "confirm_x_vol": 1.0, "min_move_pct": 0.5,
+        "stop_x_vol": 1.5, "reward_risk": 2.0, "expiry_days": 20
+      }
+    },
+    {
+      "asset": "all",
+      "trigger": "price_move",
+      "reason": "A daily move of at least 3 times the usual size, with or without news, often carries on for a day or two (momentum). Daily prices only.",
+      "threshold": {"move_x_vol": 3.0, "min_move_pct": 2.0, "stop_x_vol": 1.5, "reward_risk": 2.0, "expiry_days": 3}
+    },
+    {
+      "asset": "all",
+      "trigger": "gap",
+      "reason": "A price far from its 20-day average tends to drift back (mean reversion). Only for large gaps, daily prices only, and never against a news signal on the same asset.",
+      "threshold": {"gap_pct": 6.0, "window": 20, "stop_x_vol": 1.5, "reward_risk": 1.5, "expiry_days": 5}
+    }
+  ]
+}

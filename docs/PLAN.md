@@ -48,7 +48,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | ✅ 3B (Rushil) | **Appraiser** v1: comparables, fair value, discount, confidence, plus a knowledge graph of comparables | The planted MacBook shows about 50% below fair value |
 | ✅ 3C (Rushil) | **Closer** v1 (opening message) and **Reader** v1 (structured `SellerReply` only) | A draft opening message is created for a lead |
 | ✅ 3D (Rushil) | **Seller personas**: the 6 AI personas, each with a secret lowest price | Each persona replies in its own style |
-| 3E | **Market watcher** v1, with a hand-written starting playbook and suggestion cards | Suggestions are created from the stored news and prices |
+| ✅ 3E (Rushil) | **Market watcher** v1, with a hand-written starting playbook and suggestion cards | Suggestions are created from the stored news and prices |
 
 ### Session 4: pages v1
 | WP | Build | Done when |

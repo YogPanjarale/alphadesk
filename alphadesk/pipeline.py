@@ -2,10 +2,11 @@
 
 morning_scan: Scout -> Appraiser. Used by the Scan now button, `flask scan` and the scheduler.
 start_deal:   Portfolio manager (or the Closer's default terms until 5D) -> Closer's opening draft (WP 3C).
+market_watch: fetch prices and news -> Market watcher -> suggestions (WP 3E).
 """
 from .agents.appraiser import appraise, appraise_many, latest_valuation
 from .agents.scout import enabled_asset_types, run_scan
-from .models import Contact, Deal, Lead, Message, db, log
+from .models import Contact, Deal, Lead, Message, Suggestion, db, log
 
 
 def morning_scan(asset_types: list[str] | None = None) -> list[Lead]:
@@ -58,3 +59,15 @@ def start_deal(lead: Lead, contact: Contact | None = None) -> tuple[Deal | None,
     message = closer.opening_message(deal)
     db.session.commit()
     return deal, message, "Opening message drafted."
+
+
+def market_watch(ingest: bool = True) -> list[Suggestion]:
+    """Fetch the latest prices and news (unless ingest=False), then apply the playbook. Returns new suggestions.
+    Live news is slow (GDELT allows one request per 5 s), so pages call it with ingest=False."""
+    from . import market_data
+    from .agents.market_watcher import scan_markets
+
+    if ingest:
+        market_data.ingest_all()
+        db.session.commit()
+    return scan_markets()

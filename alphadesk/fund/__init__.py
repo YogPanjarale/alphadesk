@@ -154,9 +154,43 @@ def deals():
 
 @bp.route("/markets")
 def markets():
-    return render_template("fund/markets.html",
-                           suggestions=Suggestion.query.order_by(Suggestion.created_at.desc()).all(),
-                           playbook=Criterion.query.filter_by(active=True).all())
+    from ..agents.market_watcher import asset_summary
+    from ..config import DEFAULT_SETTINGS
+    from ..market_data import recent_news
+
+    row = db.session.get(Setting, "watchlist")
+    watchlist = (row.value if row and row.value else None) or DEFAULT_SETTINGS["watchlist"]
+    suggestions = Suggestion.query.all()  # newest day first, then the most confident
+    suggestions.sort(key=lambda s: (s.created_at.date() if s.created_at else None, s.confidence or 0), reverse=True)
+    return render_template("fund/markets.html", suggestions=suggestions,
+                           playbook=Criterion.query.filter_by(active=True).order_by(Criterion.id).all(),
+                           summaries=[s for s in (asset_summary(a) for a in watchlist) if s],
+                           news=recent_news(limit=12), checked=request.args.get("checked", type=int))
+
+
+@bp.route("/markets/check", methods=["POST"])
+def check_markets():
+    """The "Check markets now" button (WP 3E): apply the playbook to the stored prices and news.
+    Fetches data first only when nothing is stored yet (live news is slow: TEAM_NOTES R9)."""
+    from ..market_data import PricePoint
+    from ..pipeline import market_watch
+
+    new = market_watch(ingest=PricePoint.query.first() is None)
+    return redirect(url_for("fund.markets", checked=len(new)))
+
+
+@bp.route("/suggestions/<int:suggestion_id>/pick", methods=["POST"])
+def pick_suggestion(suggestion_id):
+    """Take or Skip on a suggestion card. Only a label for now: every suggestion is simulated either way (4E)."""
+    s = db.session.get(Suggestion, suggestion_id) or abort(404)
+    pick = request.form.get("pick")
+    if pick not in ("take", "skip"):
+        abort(400)
+    s.user_pick = pick
+    db.session.add(Event(agent="human", message=f"{pick.capitalize()} on suggestion: {s.side} {s.asset}",
+                         data={"suggestion_id": s.id, "pick": pick}))
+    db.session.commit()
+    return redirect(url_for("fund.markets"))
 
 
 @bp.route("/workflow")
