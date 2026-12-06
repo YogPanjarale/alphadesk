@@ -8,7 +8,7 @@
 {%- endmacro %}
 
 {% macro when(t) -%}
-{%- if t -%}<time datetime="{{ t.isoformat() }}" title="{{ t.strftime('%d %b %Y %H:%M:%S') }}">{{ t.strftime("%d %b %H:%M") }}</time>
+{%- if t -%}<time datetime="{{ t.isoformat() }}" title="{{ t|localtime('%d %b %Y %H:%M:%S') }} ({{ tz_label }})">{{ t|localtime }}</time>
 {%- else -%}<span class="text-slate-400">time not logged</span>{%- endif -%}
 {%- endmacro %}
 

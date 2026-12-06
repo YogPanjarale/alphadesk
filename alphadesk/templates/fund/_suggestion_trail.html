@@ -16,13 +16,13 @@
         <div class="flex flex-wrap items-baseline gap-2">
           <h3 class="font-semibold text-sm">{{ st.title }}</h3>
           <span class="text-xs rounded px-1.5 py-0.5 {{ b[1] }}">{{ b[0] }}</span>
-          {% if st.at %}<span class="text-xs text-slate-400">{{ st.at.strftime("%d %b %H:%M:%S") }}</span>{% endif %}
+          {% if st.at %}<span class="text-xs text-slate-400">{{ st.at|localtime("%d %b %H:%M:%S") }}</span>{% endif %}
         </div>
         {% if st.detail %}<p class="text-sm text-slate-600 mt-1">{{ st.detail }}</p>{% endif %}
         {% if st.citations %}
           <ul class="mt-1 text-xs text-slate-500 list-disc pl-4">
             {% for c in st.citations %}
-              <li>{% if c.flags %}<span class="bg-amber-100 text-amber-800 rounded px-1 mr-1">⚠ {{ c.flags|join(", ") }}</span>{% endif %}
+              <li>{% if c.flags %}<span class="bg-amber-100 text-amber-800 rounded px-1 mr-1">⚠ {{ c.flags|words }}</span>{% endif %}
                 {% if c.url %}<a class="underline" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}
                 {% if c.source %}<span class="text-slate-400">· {{ c.source }}</span>{% endif %}
                 {% if c.citation %}<span class="text-slate-400">· {{ c.citation }}</span>{% endif %}</li>

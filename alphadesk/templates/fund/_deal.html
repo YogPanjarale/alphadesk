@@ -2,11 +2,12 @@
    4A (Pursue button), 4C (thread view) and 4D (approval queue) can move these pieces to their own pages. #}
 <section class="bg-white rounded-xl shadow-sm p-4 mb-6">
   <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-    <h2 class="font-semibold">Deal</h2>
+    {% set stage_icons = {"found": "🔎", "contacted": "✉", "negotiating": "💬", "agreed": "🤝", "walked_away": "🚶", "blocked": "⛔"} %}
+    <h2 class="font-semibold">Deal{% if deal %} <a href="{{ url_for('fund.deal_detail', deal_id=deal.id) }}" class="text-sm font-normal text-blue-700 hover:underline">#{{ deal.id }} · full deal page →</a>{% endif %}</h2>
     {% if deal %}
-      <p class="text-sm text-slate-500">Stage: <span class="font-medium text-slate-700">{{ deal.stage }}</span>
-        · opening offer <span class="font-mono">{{ "{:,.0f}".format(deal.opening_offer or 0) }}</span>
-        · walk away above <span class="font-mono">{{ "{:,.0f}".format(deal.walk_away_price or 0) }}</span> {{ lead.currency }}</p>
+      <p class="text-sm text-slate-500">Stage: <span class="font-medium text-slate-700">{{ stage_icons.get(deal.stage, "•") }} {{ (deal.stage or "found")|words|capitalize }}</span>
+        · opening offer <span class="font-medium text-slate-700">{{ deal.opening_offer|money(lead.currency) }}</span>
+        · walk away above <span class="font-medium text-slate-700">{{ deal.walk_away_price|money(lead.currency) }}</span></p>
     {% endif %}
   </div>
 
@@ -37,7 +38,8 @@
       <li class="rounded-lg border p-3 {{ 'bg-emerald-50/50' if m.direction == 'out' else 'bg-slate-50' }}">
         <p class="text-xs text-slate-500 mb-1">
           {{ "→ To the seller" if m.direction == "out" else "← From the seller" }}
-          · {{ {"draft": "✎ draft", "pending_approval": "⏳ waiting for approval", "sent": "✓ sent", "rejected": "✗ rejected"}[m.status] }}
+          · {% if m.direction == "in" %}✓ received{% else %}{{ {"draft": "✎ draft", "pending_approval": "⏳ waiting for approval", "sent": "✓ sent", "rejected": "✗ rejected"}.get(m.status, m.status|words) }}{% endif %}
+          · {{ m.created_at|localtime }}
           {% if m.subject %}· <span class="font-medium">{{ m.subject }}</span>{% endif %}
         </p>
         {% if m.direction == "out" %}
@@ -52,9 +54,9 @@
           {% if r %}
             <p class="text-sm">🔍 Reader:
               {% if r.accepts %}<span class="font-medium text-emerald-700">✓ accepts</span>{% else %}does not accept{% endif %}
-              {% if r.counter_price is not none %}· names <span class="font-mono">{{ "{:,.0f}".format(r.counter_price) }} {{ lead.currency }}</span>{% endif %}
+              {% if r.counter_price is not none %}· names <span class="font-medium">{{ r.counter_price|money(lead.currency) }}</span>{% endif %}
               {% if r.questions %}· asks: “{{ r.questions|join("” “") }}”{% endif %}
-              {% for f in r.flags %}<span class="ml-1 text-xs bg-amber-100 text-amber-800 rounded px-1.5 py-0.5">⚠ {{ f }}</span>{% endfor %}
+              {% for f in r.flags %}<span class="ml-1 text-xs bg-amber-100 text-amber-800 rounded px-1.5 py-0.5">⚠ {{ f|words }}</span>{% endfor %}
             </p>
           {% else %}
             <p class="text-sm text-slate-500">Not read by the Reader yet.</p>

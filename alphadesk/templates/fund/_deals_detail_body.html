@@ -16,10 +16,10 @@
     {% endfor %}
   </ol>
   <dl class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-    <div><dt class="text-xs text-slate-500">Offers (opening → latest → walk-away)</dt><dd class="font-mono text-xs">{{ offer_line(c) }}</dd></div>
-    <div><dt class="text-xs text-slate-500">Asking</dt><dd class="font-mono">{{ money(c.asking, c.currency) }}</dd></div>
-    <div><dt class="text-xs text-slate-500">Fair value</dt><dd class="font-mono">{% if c.fair_value is not none %}{{ money(c.fair_value, c.currency) }}{% else %}unknown{% endif %}</dd></div>
-    <div><dt class="text-xs text-slate-500">Agreed price</dt><dd class="font-mono">{% if c.agreed is not none %}🤝 {{ money(c.agreed, c.currency) }}{% else %}—{% endif %}</dd></div>
+    <div><dt class="text-xs text-slate-500">Offers (opening → latest → walk-away)</dt><dd class="text-sm tabular-nums">{{ offer_line(c) }}</dd></div>
+    <div><dt class="text-xs text-slate-500">Asking</dt><dd class="font-semibold tabular-nums">{{ money(c.asking, c.currency) }}</dd></div>
+    <div><dt class="text-xs text-slate-500">Fair value</dt><dd class="font-semibold tabular-nums">{% if c.fair_value is not none %}{{ money(c.fair_value, c.currency) }}{% else %}unknown{% endif %}</dd></div>
+    <div><dt class="text-xs text-slate-500">Agreed price</dt><dd class="font-semibold tabular-nums">{% if c.agreed is not none %}🤝 {{ money(c.agreed, c.currency) }}{% else %}—{% endif %}</dd></div>
   </dl>
   {% if c.flags or c.waiting %}
     <p class="mt-3 flex flex-wrap gap-1">{{ flag_list(c.flags) }}{{ waiting_list(c.waiting) }}
@@ -50,7 +50,7 @@
           <li class="flex gap-2 items-baseline" data-offer-side="{{ o.side }}">
             <span class="w-24 shrink-0 text-xs text-slate-500">{{ when(o.time) if o.time else "" }}</span>
             <span class="w-28 shrink-0">{{ {"fund": "→ Fund offers", "seller": "← Seller", "agreed": "🤝 Agreed"}[o.side] }}</span>
-            <span class="font-mono">{% if o.amount is not none %}{{ money(o.amount, c.currency) }}{% endif %}</span>
+            <span class="font-medium tabular-nums w-24">{% if o.amount is not none %}{{ money(o.amount, c.currency) }}{% endif %}</span>
             <span class="text-xs text-slate-500">{{ {"sent": "✓ sent", "draft": "📝 draft", "pending_approval": "⏳ waiting", "counter": "counter-offer", "accepts": "✓ accepts", "logged": "logged by " ~ o.source, "agreed": ""}.get(o.status, o.status) }}</span>
           </li>
         {% endfor %}
@@ -72,7 +72,7 @@
       {% set m = row.m %}
       <li class="rounded-lg border p-2 text-sm {{ 'bg-emerald-50/50' if m.direction == 'out' else 'bg-slate-50' }}">
         <p class="text-xs text-slate-500">{{ when(row.time) }} · {{ "→ To the seller" if m.direction == "out" else "← From the seller" }}
-          · {{ row.status }}{% if row.offer is not none %} · offer <span class="font-mono">{{ money(row.offer, c.currency) }}</span>{% endif %}
+          · {{ "✓ received" if m.direction == "in" and m.status == "sent" else row.status }}{% if row.offer is not none %} · offer <span class="font-medium text-slate-700">{{ money(row.offer, c.currency) }}</span>{% endif %}
           {% if m.subject %}· <span class="font-medium">{{ m.subject }}</span>{% endif %} {{ flag_list(row.flags) }}</p>
         {% if m.direction == "out" %}
           <p class="whitespace-pre-line">{{ m.body|truncate(400) }}</p>

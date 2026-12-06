@@ -19,7 +19,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex justify-between gap-2">
           <span class="{{ 'font-semibold' if r.unread else 'font-medium' }}">{{ c.name }}</span>
-          <span class="text-xs text-slate-400 shrink-0">{{ r.last_any.created_at.strftime("%d %b %H:%M") }}</span>
+          <span class="text-xs text-slate-400 shrink-0">{{ r.last_any.created_at|localtime("%d %b %H:%M") }}</span>
         </div>
         <div class="text-xs text-slate-500">
           {{ channel_label(c.channel) }}{% if c.address %} · {{ c.address }}{% endif %}

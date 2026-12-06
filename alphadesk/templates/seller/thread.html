@@ -13,7 +13,7 @@
   </div>
   {% if contact.secret_min_price is not none %}
     <span class="text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded px-2 py-1" title="Only the Seller Sim sees this">
-      🔒 Secret lowest price: {{ "{:,.0f}".format(contact.secret_min_price) }}
+      🔒 Secret lowest price: {{ "{:,.0f}".format(contact.secret_min_price) }}{% if currency %} {{ currency }}{% endif %}
     </span>
   {% endif %}
 </div>

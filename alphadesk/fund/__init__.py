@@ -20,7 +20,20 @@ NAV = [
 
 @bp.app_context_processor
 def nav():
-    return {"fund_nav": NAV}
+    from .display import tz_label
+
+    return {"fund_nav": NAV, "tz_label": tz_label()}
+
+
+def _register_display_filters(state):
+    """WP 11A: app-wide display filters (localtime, money, words, asset_name), for the fund and the Seller Sim."""
+    from .display import FILTERS, TESTS
+
+    state.app.jinja_env.filters.update(FILTERS)
+    state.app.jinja_env.tests.update(TESTS)
+
+
+bp.record_once(_register_display_filters)
 
 
 @bp.route("/")
@@ -30,10 +43,10 @@ def dashboard():
     from .. import dashboard as dash
 
     agent = request.args.get("agent") or ""
+    groups, valuations = _ranked_leads()
     return render_template("fund/dashboard.html", kpis=dash.kpis(), feed=dash.feed(agent), agent=agent,
                            feed_filters=dash.feed_filters(), note=request.args.get("note"), **_today(dash),
-                           leads=Lead.query.filter_by(status="new").order_by(Lead.urgent.desc(),
-                                                                             Lead.first_seen.desc()).limit(5).all())
+                           leads=groups["new"][:5], valuations=valuations)
 
 
 def _today(dash) -> dict:
@@ -82,8 +95,23 @@ def brief():
     In each group: 🔥 urgent first, then the Appraiser's discount (a valuation with confidence 0 means
     "fair value unknown" and counts as no discount), then its confidence, then the Scout's score.
     Guard-flagged leads (scam, injection) go to the bottom of their group (R30, WP 5D), so scams never top it."""
-    from ..agents.portfolio_manager import is_flagged
     from ..config import DEFAULT_SETTINGS
+
+    groups, valuations = _ranked_leads()
+    stored = {s.key: s.value for s in Setting.query.all()}
+    current = {k: stored.get(k, DEFAULT_SETTINGS.get(k)) for k in ("asset_types", "location", "scan_schedule",
+                                                                    "trust_level")}
+    return render_template("fund/brief.html", groups=groups, valuations=valuations, current=current,
+                           leads=groups["new"] + groups["watching"] + groups["pursued"],
+                           scanned=request.args.get("scanned", type=int), urgent=request.args.get("urgent", type=int),
+                           note=request.args.get("note"))
+
+
+def _ranked_leads() -> tuple[dict, dict]:
+    """The brief's order (WP 4A, R30), shared with the dashboard's "Top leads" (WP 11A): ({status: [Lead]},
+    {lead id: latest Valuation}). In each group: 🔥 urgent first, then the Appraiser's discount (confidence 0 =
+    "fair value unknown" = no discount), its confidence, the Scout's score; guard-flagged leads last."""
+    from ..agents.portfolio_manager import is_flagged
 
     valuations = {}  # lead id -> latest Valuation (WP 3B)
     for v in Valuation.query.order_by(Valuation.created_at, Valuation.id).all():
@@ -99,13 +127,7 @@ def brief():
     groups = {"new": [], "watching": [], "pursued": [], "dismissed": []}
     for lead in sorted(Lead.query.order_by(Lead.first_seen.desc(), Lead.id.desc()).all(), key=rank):
         groups.get(lead.status or "new", groups["new"]).append(lead)
-    stored = {s.key: s.value for s in Setting.query.all()}
-    current = {k: stored.get(k, DEFAULT_SETTINGS.get(k)) for k in ("asset_types", "location", "scan_schedule",
-                                                                    "trust_level")}
-    return render_template("fund/brief.html", groups=groups, valuations=valuations, current=current,
-                           leads=groups["new"] + groups["watching"] + groups["pursued"],
-                           scanned=request.args.get("scanned", type=int), urgent=request.args.get("urgent", type=int),
-                           note=request.args.get("note"))
+    return groups, valuations
 
 
 # Watch / Dismiss on the brief (WP 4A). "pursued" is set only by Pursue (POST /leads/<id>/pursue).
@@ -259,8 +281,32 @@ def lead_graph(lead_id):
     """The comparables knowledge graph as Cytoscape.js elements (WP 3B; drawn by WP 4B)."""
     from ..agents.appraiser import graph_for
 
+    from ..agents.appraiser import latest_valuation
+
     lead = db.session.get(Lead, lead_id) or abort(404)
-    return jsonify(graph_for(lead))
+    return jsonify(with_vector_comparables(graph_for(lead), lead, latest_valuation(lead_id)))
+
+
+def with_vector_comparables(data: dict, lead: Lead, valuation: Valuation | None) -> dict:
+    """WP 11A (R43, display only): add the comparables the valuation used that the knowledge graph doesn't hold
+    (found only by vector search) to the graph's Cytoscape elements, each linked to the lead with its
+    similarity and marked `via: "vector"`, so the picture shows every listing the fair value rests on."""
+    elements = data.setdefault("elements", {})
+    nodes, edges = elements.setdefault("nodes", []), elements.setdefault("edges", [])
+    target = next((n["data"]["id"] for n in nodes if n.get("data", {}).get("is_target")), f"lead:{lead.id}")
+    have = {n.get("data", {}).get("lead_id") for n in nodes}
+    for c in (valuation.comparables or []) if valuation else []:
+        lid = c.get("lead_id")
+        if lid is None or lid in have or not isinstance(c.get("price"), (int, float)):
+            continue
+        have.add(lid)
+        node_id = f"lead:{lid}"
+        nodes.append({"data": {"id": node_id, "kind": "lead", "lead_id": lid, "label": (c.get("title") or "")[:60],
+                               "price": c["price"], "is_target": False, "via": "vector",
+                               "citation": c.get("citation") or node_id}})
+        edges.append({"data": {"id": f"vector:{target}:{node_id}", "source": target, "target": node_id,
+                               "kind": "similar", "weight": float(c.get("similarity") or 0), "via": "vector"}})
+    return data
 
 
 @bp.route("/inbox")

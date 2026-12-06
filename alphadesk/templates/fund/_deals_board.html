@@ -5,8 +5,8 @@
   <p><span class="font-semibold" data-total>{{ board.total }}</span> deal{{ "s" if board.total != 1 }} · {{ board.open }} open</p>
   <div class="flex-1 min-w-[16rem]">
     <p>💰 Committed spend
-      {% if board.committed_ok %}<span class="font-mono" data-committed>{{ money(board.committed, cur) }}</span>{% else %}<span class="text-amber-800">⚠ can't be worked out (a deal has an unknown currency)</span>{% endif %}
-      of <span class="font-mono" data-budget>{{ money(board.budget, cur) }}</span> budget
+      {% if board.committed_ok %}<span class="font-semibold tabular-nums" data-committed>{{ money(board.committed, cur) }}</span>{% else %}<span class="text-amber-800">⚠ can't be worked out (a deal has an unknown currency)</span>{% endif %}
+      of <span class="font-semibold tabular-nums" data-budget>{{ money(board.budget, cur) }}</span> budget
       {% if board.committed_pct is not none %}({{ board.committed_pct }}%){% endif %}
       {% if board.over_budget %}<span class="text-xs font-semibold bg-red-100 text-red-900 px-1.5 rounded">⚠ over budget</span>{% endif %}
     </p>
@@ -26,9 +26,10 @@
   </div>
 {% endif %}
 
-<div class="flex gap-3 overflow-x-auto pb-2">
+{# WP 11A: a grid, so every stage is on screen (3 columns on a laptop or projector, 6 on a wide screen). #}
+<div class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3 pb-2">
 {% for col in board.columns %}
-  <section class="min-w-[15rem] w-60 shrink-0 bg-slate-100 rounded-xl p-2" data-stage="{{ col.stage }}">
+  <section class="min-w-0 bg-slate-100 rounded-xl p-2" data-stage="{{ col.stage }}">
     <header class="px-1 pb-2">
       <h2 class="font-semibold">{{ col.label }} <span class="text-slate-500 font-normal" data-count>({{ col.count }})</span></h2>
       <p class="text-xs text-slate-500"><span data-value>{{ money(col.value_base, cur) }}</span>
@@ -38,14 +39,17 @@
     {% for c in col.cards %}
       <li data-deal-id="{{ c.deal.id }}">
         <a href="{{ url_for('fund.deal_detail', deal_id=c.deal.id) }}" class="block bg-white rounded-lg shadow-sm p-3 text-xs hover:ring-2 hover:ring-slate-300">
-          <p class="font-medium text-sm text-slate-800">{{ c.lead.title|truncate(60) if c.lead else "Lead #" ~ c.deal.lead_id }}</p>
+          <p class="font-medium text-sm text-slate-800 line-clamp-2" title="{{ c.lead.title if c.lead else '' }}">{{ c.lead.title if c.lead else "Lead #" ~ c.deal.lead_id }}</p>
           <p class="text-slate-500">#{{ c.deal.id }}{% if c.lead %} · {{ c.lead.asset_type }}{% endif %}
             · {% if c.seller %}{{ "💬" if c.seller.channel == "whatsapp" else "✉" }} {{ c.seller.name }}{% else %}no seller{% endif %}</p>
-          <p class="mt-1 font-mono">{{ offer_line(c) }}</p>
-          {% if c.agreed is not none %}<p class="font-mono">🤝 agreed {{ money(c.agreed, c.currency) }}</p>{% endif %}
-          <p class="text-slate-500">asking <span class="font-mono">{{ money(c.asking, c.currency) }}</span>
-            · fair <span class="font-mono">{% if c.fair_value is not none %}{{ money(c.fair_value, c.currency) }}{% else %}unknown{% endif %}</span></p>
-          <p class="text-slate-400">last activity {{ when(c.last_activity) }}</p>
+          <dl class="mt-1.5 grid grid-cols-[auto,1fr] gap-x-2 gap-y-0.5 tabular-nums">
+            {% if c.agreed is not none %}<dt class="text-slate-500">Agreed</dt><dd class="font-semibold text-slate-800">🤝 {{ money(c.agreed, c.currency) }}</dd>{% endif %}
+            <dt class="text-slate-500">Offers</dt>
+            <dd title="Opening offer → latest offer from the fund">{{ money(c.opening, c.currency) }}{% if c.latest and c.latest.amount != c.opening %} → {{ money(c.latest.amount, c.currency) }}{% endif %}{% if c.latest and c.latest.status != "sent" %} <span class="text-slate-400">({{ c.latest.status|words }})</span>{% elif not c.latest %} <span class="text-slate-400">(no offer yet)</span>{% endif %}</dd>
+            <dt class="text-slate-500">Walk-away</dt><dd title="Walk-away price: the fund never offers more">🚶 {{ money(c.walk_away, c.currency) }}</dd>
+            <dt class="text-slate-500">Asking</dt><dd>{{ money(c.asking, c.currency) }}{% if c.fair_value is not none %} <span class="text-slate-400">· fair {{ money(c.fair_value, c.currency) }}</span>{% endif %}</dd>
+          </dl>
+          <p class="mt-1 text-slate-400">last activity {{ when(c.last_activity) }}</p>
           {% if c.flags or c.waiting %}<p class="mt-1 flex flex-wrap gap-1">{{ flag_list(c.flags) }}{{ waiting_list(c.waiting) }}</p>{% endif %}
         </a>
       </li>

@@ -7,9 +7,9 @@
       {% if d.verdict == "block" %}<span class="text-xs bg-red-100 text-red-800 rounded px-1.5">⛔ Blocked</span>
       {% elif d.verdict == "require_approval" %}<span class="text-xs bg-amber-100 text-amber-900 rounded px-1.5">✋ Needs a person</span>
       {% else %}<span class="text-xs bg-slate-100 text-slate-700 rounded px-1.5">📜 Rulebook</span>{% endif %}
-      <span class="text-xs text-slate-500 ml-1">{{ e.ts.strftime("%d %b %H:%M:%S") if e.ts else "" }}</span>
+      <span class="text-xs text-slate-500 ml-1">{{ e.ts|localtime("%d %b %H:%M:%S") if e.ts else "" }}</span>
       {% if e.deal_id %}<span class="text-xs text-slate-500">· deal #{{ e.deal_id }}</span>{% endif %}
-      {% if d.amount_base is not none and d.policy_currency %}<span class="text-xs text-slate-500">· {{ d.policy_currency }} {{ "{:,.0f}".format(d.amount_base) }}</span>{% endif %}
+      {% if d.amount_base is not none and d.policy_currency %}<span class="text-xs text-slate-500">· {{ d.amount_base|money(d.policy_currency) }}</span>{% endif %}
     </p>
     <p class="mt-0.5">{{ e.message }}</p>
   </li>

@@ -61,14 +61,17 @@
       {% for e in events %}
       <li class="border-l-2 pl-2" style="border-color: {{ kind.color }}">
         <div class="text-xs text-slate-500 flex gap-2 flex-wrap">
-          <span>{{ e.ts.strftime("%d %b %H:%M:%S") ~ " UTC" if e.ts else "" }}</span>
+          <span>{{ e.ts|localtime("%d %b %H:%M:%S") if e.ts else "" }}</span>
           <span class="font-mono">{{ e.agent }}</span>
           {% if e.deal_id %}<span>deal #{{ e.deal_id }}</span>{% endif %}
         </div>
         <p class="break-words">{{ e.message }}</p>
         {% if e.data %}
-        <details class="text-xs text-slate-500"><summary class="cursor-pointer">data</summary>
-          <pre class="whitespace-pre-wrap break-all bg-slate-50 p-1 rounded">{{ e.data | tojson }}</pre></details>
+        <details class="text-xs text-slate-500"><summary class="cursor-pointer">Details</summary>
+          <dl class="mt-1 grid grid-cols-[auto,1fr] gap-x-2 bg-slate-50 p-1 rounded">
+            {% for k, v in e.data.items() %}<dt class="text-slate-400">{{ k|words }}</dt>
+              <dd class="break-words">{% if v is mapping %}{% for k2, v2 in v.items() %}{{ k2|words }}: {{ v2 }}{{ "; " if not loop.last }}{% endfor %}{% elif v is iterable and v is not string %}{{ v|join(", ") }}{% else %}{{ v }}{% endif %}</dd>{% endfor %}
+          </dl></details>
         {% endif %}
       </li>
       {% endfor %}

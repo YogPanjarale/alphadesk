@@ -1,12 +1,12 @@
 {# One rule card (WP 5B). Needs `row` = {"rule", "words", "problem", "replaces"}. #}
 {% set r = row.rule %}
 <li class="bg-white rounded-xl shadow-sm p-4" id="rule-{{ r.id }}">
-  <div class="flex flex-wrap items-start justify-between gap-3">
-    <div class="min-w-0">
+  <div class="flex items-start justify-between gap-3">
+    <div class="min-w-0 flex-1">
       <p class="text-xs text-slate-500">
         Rule #{{ r.id }} · v{{ r.version }} ·
         {% if r.author == "human" %}👤 written by a person{% elif r.author == "risk_agent" %}🛡️ written by the Risk agent{% else %}{{ r.author }}{% endif %}
-        · {{ r.created_at.strftime("%d %b %H:%M") if r.created_at else "" }}
+        · {{ r.created_at|localtime }}
         {% if row.replaces %}· replaces rule #{{ row.replaces }}{% endif %}
       </p>
       {% if r.status == "pending_approval" %}
@@ -14,7 +14,7 @@
       {% elif r.condition is mapping and r.condition.retire %}
       <p class="font-medium mt-1">🗄 Request to retire rule #{{ row.replaces }} ({{ r.status|replace("_", " ") }})</p>
       {% else %}
-      <p class="font-medium mt-1">{{ row.words }}</p>
+      <p class="font-medium mt-1">{{ row.words|words|replace("flags includes", "flags include") }}</p>
       {% endif %}
       {% if r.reason %}<p class="text-sm text-slate-600 mt-1">Why: {{ r.reason }}</p>{% endif %}
       {% if row.problem %}<p class="text-sm text-amber-800 mt-1">⚠ The engine can't read this rule ({{ row.problem }}), so everything in its scope waits for a person.</p>{% endif %}

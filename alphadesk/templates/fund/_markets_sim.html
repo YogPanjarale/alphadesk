@@ -10,7 +10,7 @@
 {% macro price(v) -%}{{ "{:,}".format(v) if v is not none else "–" }}{%- endmacro %}
 {% macro side(s) -%}
   <span class="text-xs uppercase rounded px-1.5 py-0.5 mr-1 {{ 'bg-emerald-100 text-emerald-800' if s.side == 'buy' else 'bg-red-100 text-red-800' }}">
-    {{- "▲ Buy" if s.side == "buy" else "▼ Sell" }}</span><span class="capitalize">{{ s.asset }}</span>
+    {{- "▲ Buy" if s.side == "buy" else "▼ Sell" }}</span> <span>{{ s.asset|title }}</span>
 {%- endmacro %}
 
 <section id="simulator" class="bg-white rounded-xl shadow-sm p-4 mb-8"

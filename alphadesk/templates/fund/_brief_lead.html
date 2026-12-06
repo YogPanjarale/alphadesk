@@ -9,7 +9,7 @@
       <div class="flex flex-wrap items-center gap-2">
         {% if l.urgent %}<span class="text-xs font-semibold bg-orange-100 text-orange-800 rounded px-1.5 py-0.5">🔥 Urgent</span>{% endif %}
         {% for flag in (l.attributes or {}).get("guard_flags") or [] %}
-          <span class="text-xs font-semibold bg-rose-100 text-rose-800 rounded px-1.5 py-0.5" title="Flagged by the guard (WP 5A)">⚠ {{ flag }}</span>
+          <span class="text-xs font-semibold bg-rose-100 text-rose-800 rounded px-1.5 py-0.5" title="Flagged by the guard: the Portfolio manager won't pursue it">⚠ {{ flag|words }}</span>
         {% endfor %}
         {% if status == "watching" %}<span class="text-xs bg-sky-100 text-sky-800 rounded px-1.5 py-0.5">👁 Watching</span>
         {% elif status == "pursued" %}<span class="text-xs bg-indigo-100 text-indigo-800 rounded px-1.5 py-0.5">✉ Pursued</span>
@@ -17,8 +17,8 @@
         <a href="{{ url_for('fund.lead', lead_id=l.id) }}" class="font-medium hover:underline break-words">{{ l.title }}</a>
       </div>
       <p class="text-slate-500 text-sm mt-0.5">
-        {{ l.asset_type }}{% if l.location %} · {{ l.location }}{% endif %}
-        {% if l.first_seen %} · seen {{ l.first_seen.strftime("%d %b %H:%M") }}{% endif %}
+        {{ l.asset_type|capitalize }}{% if l.location %} · {{ l.location }}{% endif %}
+        {% if l.first_seen %} · seen {{ l.first_seen|localtime("%d %b %H:%M") }}{% endif %}
         {% if l.sources %} · {{ l.sources|length }} source{{ "" if l.sources|length == 1 else "s" }}{% endif %}
       </p>
       <p class="text-sm mt-2">
@@ -30,7 +30,7 @@
         {% else %}
           <span class="font-semibold bg-slate-100 text-slate-700 rounded px-1.5">＝ at fair value</span>
         {% endif %}
-        <span class="text-slate-600">· fair value <span class="font-mono">{{ "{:,.0f}".format(v.fair_value) }} {{ l.currency }}</span>
+        <span class="text-slate-600">· fair value <span class="font-medium text-slate-800">{{ v.fair_value|money(l.currency) }}</span>
           · confidence {{ "%.0f"|format(v.confidence * 100) }}%</span>
       {% elif v %}
         <span class="bg-amber-50 text-amber-800 rounded px-1.5" title="The Appraiser found no comparable listings">? Fair value unknown (no comparables)</span>
@@ -44,7 +44,7 @@
       </p>
     </div>
     <div class="text-right shrink-0">
-      <p class="font-mono text-lg">{{ "{:,.0f}".format(l.asking_price) }} {{ l.currency }}</p>
+      <p class="text-lg font-semibold tabular-nums">{{ l.asking_price|money(l.currency) }}</p>
       <p class="text-xs text-slate-500">asking price</p>
     </div>
   </div>

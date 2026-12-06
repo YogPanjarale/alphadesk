@@ -12,7 +12,7 @@
         <p class="whitespace-pre-line text-sm">{{ m.body }}</p>
         {% set why = m.body|guard_reasons if mine else [] %}
         {% if why %}<ul class="mt-1 text-[11px] text-amber-900" data-guard-reasons>{% for r in why %}<li>🛡 Fund's guard: {{ r }}</li>{% endfor %}</ul>{% endif %}
-        <p class="text-[11px] text-slate-400 text-right mt-1">{{ m.created_at.strftime("%H:%M") }}{% if mine %} ✓✓{% endif %}</p>
+        <p class="text-[11px] text-slate-400 text-right mt-1">{{ m.created_at|localtime("%H:%M") }}{% if mine %} ✓✓{% endif %}</p>
       </div>
     </div>
   {% endfor %}
@@ -27,7 +27,7 @@
           <p><span class="text-slate-400">From</span> {{ (contact.name ~ " <" ~ contact.address ~ ">") if mine else "AlphaDesk Fund <deals@alphadesk.example>" }}</p>
           <p class="font-semibold">{{ m.subject or "(no subject)" }}</p>
         </div>
-        <span class="text-xs text-slate-400 shrink-0">{{ m.created_at.strftime("%d %b %H:%M") }}</span>
+        <span class="text-xs text-slate-400 shrink-0">{{ m.created_at|localtime("%d %b %H:%M") }}</span>
       </header>
       <p class="whitespace-pre-line text-sm px-4 py-3">{{ m.body }}</p>
       {% set why = m.body|guard_reasons if mine else [] %}

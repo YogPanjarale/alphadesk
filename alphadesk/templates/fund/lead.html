@@ -1,7 +1,7 @@
 {% extends "fund/layout.html" %}
 {% from "_macros.html" import page_title %}
 {% block content %}
-{{ page_title(("🔥 " if lead.urgent else "") ~ lead.title, lead.asset_type ~ " · " ~ (lead.location or "")) }}
+{{ page_title(("🔥 " if lead.urgent else "") ~ lead.title, (lead.asset_type or "")|capitalize ~ (" · " ~ lead.location if lead.location else "")) }}
 
 {% if note %}
   <p role="status" class="mb-4 text-sm bg-sky-50 text-sky-900 border border-sky-200 rounded-lg px-3 py-2">ℹ {{ note }}
@@ -13,22 +13,23 @@
 <div class="flex-1 grid grid-cols-2 md:grid-cols-4 gap-3 content-start">
   <div class="bg-white rounded-xl shadow-sm p-4">
     <p class="text-xs text-slate-500">Asking</p>
-    <p class="font-mono text-lg">{{ "{:,.0f}".format(lead.asking_price) }} {{ lead.currency }}</p>
+    <p class="text-xl font-semibold tabular-nums">{{ lead.asking_price|money(lead.currency) }}</p>
   </div>
   {% if valuation and valuation.confidence > 0 %}
     <div class="bg-white rounded-xl shadow-sm p-4">
       <p class="text-xs text-slate-500">Fair value</p>
-      <p class="font-mono text-lg">{{ "{:,.0f}".format(valuation.fair_value) }} {{ lead.currency }}</p>
+      <p class="text-xl font-semibold tabular-nums">{{ valuation.fair_value|money(lead.currency) }}</p>
     </div>
     <div class="bg-white rounded-xl shadow-sm p-4">
       <p class="text-xs text-slate-500">Discount</p>
-      <p class="font-mono text-lg {{ 'text-emerald-700' if valuation.discount_pct > 0 else 'text-slate-700' }}">
-        {{ "%.1f"|format(valuation.discount_pct|abs) }}% {{ "below" if valuation.discount_pct >= 0 else "above" }} fair value</p>
+      <p class="text-xl font-semibold tabular-nums {{ 'text-emerald-700' if valuation.discount_pct > 0 else 'text-slate-700' }}">
+        {{ "▼" if valuation.discount_pct > 0 else "▲" if valuation.discount_pct < 0 else "＝" }} {{ "%.1f"|format(valuation.discount_pct|abs) }}%</p>
+      <p class="text-xs text-slate-500">{{ "below" if valuation.discount_pct >= 0 else "above" }} fair value</p>
     </div>
     <div class="bg-white rounded-xl shadow-sm p-4">
       <p class="text-xs text-slate-500">Confidence</p>
-      <p class="font-mono text-lg">{{ "%.0f"|format(valuation.confidence * 100) }}%
-        <span class="text-xs text-slate-500">{{ "high" if valuation.confidence >= 0.75 else ("medium" if valuation.confidence >= 0.5 else "low") }}</span></p>
+      <p class="text-xl font-semibold tabular-nums">{{ "%.0f"|format(valuation.confidence * 100) }}%</p>
+      <p class="text-xs text-slate-500">{{ "high" if valuation.confidence >= 0.75 else ("medium" if valuation.confidence >= 0.5 else "low") }} · {{ valuation.comparables|length }} comparable{{ "" if valuation.comparables|length == 1 else "s" }}</p>
     </div>
   {% else %}
     <div class="col-span-3 bg-white rounded-xl shadow-sm p-4 text-sm text-slate-500">
@@ -43,7 +44,7 @@
 </div>
 
 {% if (lead.attributes or {}).get("guard_flags") %}
-  <p class="mb-4 text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-3 py-2">⚠ Guard flags on this listing: {{ lead.attributes.guard_flags|join(", ") }}</p>
+  <p class="mb-4 text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-3 py-2">⚠ Guard flags on this listing: {{ lead.attributes.guard_flags|words }}. The Portfolio manager won't pursue it on its own.</p>
 {% endif %}
 
 {% include "fund/_lead_value.html" %}
@@ -54,14 +55,20 @@
   <section class="bg-white rounded-xl shadow-sm p-4 mb-6">
     <h2 class="font-semibold mb-1">Comparables used for the fair value</h2>
     <p class="text-xs text-slate-500 mb-3">{{ valuation.method }}</p>
-    <table class="w-full text-sm">
-      <thead class="text-left text-slate-500 text-xs"><tr><th class="py-1">Listing</th><th class="text-right">Price</th><th class="text-right">Similarity</th></tr></thead>
+    {# WP 11A (R43): each comparable's citation (the source id the Appraiser cites) and where it was found. #}
+    {% set found_in = {"graph": "🕸 knowledge graph", "vector": "🧭 vector search", "graph+vector": "🕸 graph + 🧭 vector"} %}
+    <table class="w-full text-sm" id="comparables">
+      <thead class="text-left text-slate-500 text-xs"><tr>
+        <th class="py-1">Listing</th><th class="text-right">Asking price</th><th class="text-right">Similarity</th>
+        <th class="pl-4">Found by</th><th class="pl-4">Citation</th></tr></thead>
       <tbody class="divide-y">
       {% for c in valuation.comparables %}
-        <tr>
+        <tr data-citation="{{ c.citation or '' }}">
           <td class="py-1.5"><a class="hover:underline" href="{{ url_for('fund.lead', lead_id=c.lead_id) }}">{{ c.title }}</a></td>
-          <td class="text-right font-mono">{{ "{:,.0f}".format(c.price) }}</td>
-          <td class="text-right">{{ "%.0f"|format(c.similarity * 100) }}%</td>
+          <td class="text-right tabular-nums whitespace-nowrap">{{ c.price|money(lead.currency) }}</td>
+          <td class="text-right tabular-nums">{{ "%.0f"|format(c.similarity * 100) }}%</td>
+          <td class="pl-4 text-xs text-slate-600 whitespace-nowrap">{{ found_in.get(c.source, c.source|words) if c.source else "—" }}</td>
+          <td class="pl-4 text-xs whitespace-nowrap">{% if c.citation %}<a class="font-mono text-slate-600 hover:underline" href="{{ url_for('fund.lead', lead_id=c.lead_id) }}" title="Source id the valuation cites">{{ c.citation }}</a>{% else %}—{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -72,7 +79,7 @@
 <div id="deal">{% include "fund/_deal.html" %}</div>
 
 {% if lead.sources %}
-  <p class="text-sm text-slate-500 mb-6">Sources:
+  <p class="text-sm text-slate-500 mb-6">Listing sources:
     {% for s in lead.sources %}{% if s.url %}<a class="underline" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}{{ ", " if not loop.last }}{% endfor %}
   </p>
 {% endif %}
