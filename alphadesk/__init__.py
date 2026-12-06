@@ -72,6 +72,9 @@ def create_app(config: dict | None = None) -> Flask:
         from .agents.market_watcher import seed_playbook
 
         seed_playbook()  # WP 3E: the hand-written starting playbook, only if there is none
+        from .rules import seed_rulebook
+
+        seed_rulebook()  # WP 5B: the minimal starting rulebook (SPEC decision 20), only if there are no rules
         db.session.commit()
         print("Database ready.")
 

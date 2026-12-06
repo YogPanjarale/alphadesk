@@ -23,6 +23,10 @@ class Config:
 
 
 ASSET_TYPES = ["property", "business", "electronics", "car", "bike", "other"]
+# bike = motorbikes (D3). other = luxury watches, designer bags and jewellery, collectibles and art.
+
+# Currencies the fund can keep its policy in (Settings). USD/AED is hardcoded at the dirham peg: see money.py.
+SUPPORTED_CURRENCIES = ["AED", "USD"]
 
 # Stored in the Setting table by `flask init-db`; editable on the Settings page (WP 4A, 5B).
 DEFAULT_SETTINGS = {
@@ -34,11 +38,14 @@ DEFAULT_SETTINGS = {
     "demo_clock_seconds_per_day": 30,  # one simulated day = 30 s, so follow-ups and expiries show live
     "scan_schedule": "daily 07:00",
     "trust_level": 1,  # 0 suggest · 1 approve each · 2 auto first contact · 3 autonomous
+    # Policy amounts are in the policy's own "currency" (the fund's base currency, AED by default; the user
+    # can switch it in Settings). Deals in another currency are converted with money.convert (decision D1).
     "fund_policy": {
-        "total_budget": 500_000,
-        "max_per_deal": 100_000,
+        "currency": "AED",
+        "total_budget": 2_000_000,
+        "max_per_deal": 750_000,
         "max_share_pct": {"property": 60, "business": 20, "marketplace": 10, "markets": 10},
-        "sim_starting_cash": 100_000,
+        "sim_starting_cash": 100_000,  # always USD: markets are quoted in USD
         "sim_daily_loss_stop_pct": 3,
     },
     "watchlist": ["gold", "silver", "copper", "crude oil", "natural gas"],

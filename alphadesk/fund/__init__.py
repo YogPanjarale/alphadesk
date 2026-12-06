@@ -477,14 +477,137 @@ def workflow_node_events(node_id):
 
 @bp.route("/rulebook")
 def rulebook():
-    return render_template("fund/rulebook.html", rules=Rule.query.order_by(Rule.created_at.desc()).all(),
-                           events=Event.query.filter_by(agent="risk_agent").order_by(Event.ts.desc()).limit(20).all())
+    """Rulebook (WP 5B): active, pending and retired rules in plain words, who wrote each, the rule engine's
+    recent decisions, and forms to add or retire a rule. The Risk review button posts to /risk/review (5C)."""
+    return render_template("fund/rulebook.html", **_rulebook_context(),
+                           note=request.args.get("note"), error=request.args.get("error"))
+
+
+RULEBOOK_FIELDS = ["discount_pct", "confidence", "amount_base", "amount", "seller_flags", "guard_flags",
+                   "deposit_requested", "asset_type", "currency", "offer", "asking_price", "fair_value", "kind",
+                   "trust_level", "deal_stage", "price", "stake", "asset", "side"]
+
+
+def _rulebook_context() -> dict:
+    from .. import rules
+    from ..config import ASSET_TYPES
+    from ..policy import BUCKETS, fund_policy
+
+    def row(r):
+        return {"rule": r, "words": rules.describe_rule(r), "problem": rules.rule_problem(r),
+                "replaces": (r.condition or {}).get("replaces") if isinstance(r.condition, dict) else None}
+
+    all_rules = Rule.query.order_by(Rule.created_at.desc(), Rule.id.desc()).all()
+    scopes = ["all"] + ASSET_TYPES + sorted({b for b in BUCKETS.values()} - set(ASSET_TYPES))
+    return {
+        "active": [row(r) for r in all_rules if r.status == "active"],
+        "pending": [row(r) for r in all_rules if r.status == "pending_approval"],
+        "retired": [row(r) for r in all_rules if r.status not in ("active", "pending_approval")],
+        "decisions": _rulebook_decisions(),
+        "risk_events": Event.query.filter_by(agent="risk_agent").order_by(Event.ts.desc(), Event.id.desc())
+        .limit(10).all(),
+        "policy": fund_policy(), "scopes": scopes, "fields": RULEBOOK_FIELDS, "field_words": rules.FIELD_WORDS,
+        "ops": rules.OP_WORDS, "actions": rules.ACTION_WORDS,
+    }
+
+
+def _rulebook_decisions(limit: int = 20) -> list[Event]:
+    return (Event.query.filter_by(agent="rule_engine").order_by(Event.ts.desc(), Event.id.desc()).limit(limit).all())
+
+
+@bp.route("/rulebook/decisions")
+def rulebook_decisions():
+    """HTMX partial (WP 5B): the rule engine's latest blocks and approval requests, polled by the Rulebook."""
+    return render_template("fund/_rulebook_decisions.html", decisions=_rulebook_decisions())
+
+
+def _rule_value(text: str, op: str):
+    """A typed value from the form: a list for in / not_in, else a number, yes/no, or text."""
+    def one(t):
+        t = t.strip()
+        if t.lower() in ("true", "yes"):
+            return True
+        if t.lower() in ("false", "no"):
+            return False
+        try:
+            number = float(t.replace(",", ""))
+            return int(number) if number.is_integer() else number
+        except ValueError:
+            return t
+    if op in ("in", "not_in"):
+        return [one(t) for t in text.split(",") if t.strip()]
+    return one(text)
+
+
+@bp.route("/rulebook/rules", methods=["POST"])
+def add_rule():
+    """A person adds a rule (author "human"). It is active at once: a rule can only block or ask for approval,
+    so it never loosens the fund policy."""
+    from .. import rules
+    from ..models import log
+
+    ctx = _rulebook_context()
+    f = request.form
+    field, op, action = f.get("field", ""), f.get("op", ""), f.get("rule_action", "")
+    scope, applies = f.get("scope", "all"), f.get("applies_to", "any")
+    text, reason = (f.get("value") or "").strip(), " ".join((f.get("reason") or "").split())
+    errors = []
+    if field not in RULEBOOK_FIELDS:
+        errors.append("Pick what the rule looks at.")
+    if op not in rules.OPS:
+        errors.append("Pick a comparison.")
+    if action not in rules.RULE_ACTIONS:
+        errors.append("Pick block or ask a person.")
+    if scope not in ctx["scopes"]:
+        errors.append("Pick where the rule applies.")
+    if applies != "any" and applies not in rules.ACTIONS:
+        errors.append("Pick which action the rule checks.")
+    if not text:
+        errors.append("Give a value to compare with.")
+    if not reason:
+        errors.append("Say why (the reason is shown with every block).")
+    value = _rule_value(text, op)
+    if op in (">", ">=", "<", "<=") and (isinstance(value, bool) or not isinstance(value, (int, float))):
+        errors.append("Above / below need a number.")
+    if errors:
+        return redirect(url_for("fund.rulebook", error=" ".join(errors)))
+    condition = {"field": field, "op": op, "value": value}
+    if applies != "any":
+        condition = {"all": [{"field": "action", "op": "==", "value": applies}, condition]}
+    try:
+        rules.validate(condition)
+    except rules.RuleError as exc:
+        return redirect(url_for("fund.rulebook", error=f"That rule can't be read: {exc}."))
+    rule = Rule(scope=scope, condition=condition, action=action, reason=reason[:500], author="human", status="active")
+    db.session.add(rule)
+    db.session.flush()
+    log("human", f"Added rule #{rule.id}: {rules.describe_rule(rule)}", rule_id=rule.id, condition=condition,
+        action=action, scope=scope, reason=rule.reason)
+    db.session.commit()
+    return redirect(url_for("fund.rulebook", note=f"Rule #{rule.id} added and active."))
+
+
+@bp.route("/rulebook/rules/<int:rule_id>/retire", methods=["POST"])
+def retire_rule(rule_id):
+    """A person retires an active or pending rule. Logged as "human"."""
+    from .. import rules
+    from ..models import log
+
+    rule = db.session.get(Rule, rule_id) or abort(404)
+    if rule.status not in ("active", "pending_approval"):
+        return redirect(url_for("fund.rulebook", error=f"Rule #{rule.id} is already {rule.status}."))
+    was = rule.status
+    rule.status = "retired"
+    log("human", f"Retired rule #{rule.id} v{rule.version}: {rules.describe_rule(rule)}", rule_id=rule.id,
+        version=rule.version, was=was, condition=rule.condition, action=rule.action, scope=rule.scope)
+    db.session.commit()
+    return redirect(url_for("fund.rulebook", note=f"Rule #{rule.id} retired; it is no longer enforced."))
 
 
 @bp.route("/settings")
 def settings():
-    """Settings (WP 4A): asset types, location, scan time and trust level are editable; the fund policy is shown
-    read-only here (its own editing page is WP 5B)."""
+    """Settings (WP 4A): asset types, location, scan time and trust level. The fund policy has its own form
+    (WP 5B, POST /settings/policy) with the base currency selector."""
     from ..config import DEFAULT_SETTINGS
 
     stored = {s.key: s.value for s in Setting.query.all()}
@@ -521,12 +644,42 @@ def _as_trust_level(value) -> int:
     return level if 0 <= level <= 3 else 1
 
 
-def _render_settings(form, current, errors, note=None, status=200):
-    from ..config import ASSET_TYPES
+def _render_settings(form, current, errors, note=None, status=200, policy_form=None, policy_errors=None):
+    from ..config import ASSET_TYPES, SUPPORTED_CURRENCIES
+    from ..money import AED_PER_USD
     from ..plugins import REGISTRY
+    from ..policy import fund_policy
 
+    policy = fund_policy()  # never the raw Setting: an old database without a policy currency shows the defaults
     return render_template("fund/settings.html", settings=current, form=form, errors=errors, note=note,
-                           asset_types=ASSET_TYPES, plugins=set(REGISTRY), trust_levels=TRUST_LEVELS), status
+                           asset_types=ASSET_TYPES, plugins=set(REGISTRY), trust_levels=TRUST_LEVELS,
+                           policy=policy, policy_form=policy_form or _policy_form(policy),
+                           policy_errors=policy_errors or [], currencies=SUPPORTED_CURRENCIES,
+                           aed_per_usd=AED_PER_USD), status
+
+
+POLICY_AMOUNTS = ("total_budget", "max_per_deal")  # in the policy currency; converted when it changes
+
+
+def _policy_form(policy: dict) -> dict:
+    """The policy as the form shows it (numbers as plain text without separators)."""
+    def plain(v):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return ""
+        return f"{v:.0f}" if v.is_integer() else f"{v:.2f}"
+    shares = policy.get("max_share_pct") or {}
+    return {"currency": policy.get("currency") or "AED",
+            **{k: plain(policy.get(k)) for k in (*POLICY_AMOUNTS, "sim_starting_cash", "sim_daily_loss_stop_pct")},
+            "shares": {b: plain(shares.get(b)) for b in _policy_buckets(policy)}}
+
+
+def _policy_buckets(policy: dict) -> list[str]:
+    from ..policy import BUCKETS
+
+    known = list(dict.fromkeys(["property", "business", "marketplace", "markets", *BUCKETS.values()]))
+    return known + [b for b in (policy.get("max_share_pct") or {}) if b not in known]
 
 
 @bp.route("/settings", methods=["POST"])
@@ -588,3 +741,84 @@ def save_settings():
     if not asset_types:
         note += " No asset types are ticked, so the Scout will find nothing."
     return redirect(url_for("fund.settings", note=note))
+
+
+@bp.route("/settings/policy", methods=["POST"])
+def save_policy():
+    """Edit the fund policy (WP 5B). The amounts are entered in the CURRENT policy currency; picking the other
+    currency converts them at the peg (money.convert, rounded to cents). Logged as "human"."""
+    from ..config import SUPPORTED_CURRENCIES
+    from ..models import log
+    from ..money import convert
+    from ..policy import fund_policy
+
+    old = fund_policy()
+    old_cur = old.get("currency") or "AED"
+    f = request.form
+    errors = []
+
+    def number(key, label, low=0.0, high=None, low_ok=False):
+        text = (f.get(key) or "").replace(",", "").strip()
+        try:
+            value = float(text)
+        except ValueError:
+            errors.append(f"{label} must be a number.")
+            return None
+        if value != value or value in (float("inf"), float("-inf")) or (value < low if low_ok else value <= low) \
+                or (high is not None and value > high):
+            errors.append(f"{label} must be {'at least' if low_ok else 'above'} {low:g}"
+                          + (f" and at most {high:g}." if high is not None else "."))
+            return None
+        return value
+
+    new_cur = (f.get("currency") or old_cur).upper()
+    if new_cur not in SUPPORTED_CURRENCIES:
+        errors.append("Pick AED or USD for the policy currency.")
+    total = number("total_budget", "Total fund budget")
+    per_deal = number("max_per_deal", "Maximum per deal")
+    if total is not None and per_deal is not None and per_deal > total:
+        errors.append("The maximum per deal can't be more than the total fund budget.")
+    shares = {}
+    for bucket in _policy_buckets(old):
+        if f.get(f"share_{bucket}") is not None:
+            shares[bucket] = number(f"share_{bucket}", f"Maximum share for {bucket}", 0, 100, low_ok=True)
+    sim_cash = number("sim_starting_cash", "Simulator starting cash (USD)")
+    loss_stop = number("sim_daily_loss_stop_pct", "Daily loss stop", 0, 100)
+
+    if errors:
+        from ..config import DEFAULT_SETTINGS
+
+        current = {**DEFAULT_SETTINGS, **{s.key: s.value for s in Setting.query.all() if s.value is not None}}
+        hour, minute = _scan_time(current.get("scan_schedule"))
+        form = {"asset_types": list(current.get("asset_types") or []), "location": current.get("location") or "",
+                "scan_time": f"{hour:02d}:{minute:02d}", "trust_level": _as_trust_level(current.get("trust_level"))}
+        policy_form = {"currency": new_cur if new_cur in SUPPORTED_CURRENCIES else old_cur,
+                       **{k: f.get(k, "") for k in (*POLICY_AMOUNTS, "sim_starting_cash", "sim_daily_loss_stop_pct")},
+                       "shares": {b: f.get(f"share_{b}", "") for b in _policy_buckets(old)}}
+        return _render_settings(form, current, [], status=400, policy_form=policy_form, policy_errors=errors)
+
+    def whole(v):
+        return int(v) if float(v).is_integer() else round(v, 2)
+
+    new = dict(old)
+    new["currency"] = new_cur
+    new["total_budget"] = whole(round(convert(total, old_cur, new_cur), 2))
+    new["max_per_deal"] = whole(round(convert(per_deal, old_cur, new_cur), 2))
+    new["max_share_pct"] = {**(old.get("max_share_pct") or {}), **{b: whole(v) for b, v in shares.items()}}
+    new["sim_starting_cash"] = whole(sim_cash)
+    new["sim_daily_loss_stop_pct"] = whole(loss_stop)
+
+    changes = {k: {"from": old.get(k), "to": v} for k, v in new.items() if old.get(k) != v}
+    if not changes:
+        return redirect(url_for("fund.settings", note="Fund policy: nothing changed."))
+    row = db.session.get(Setting, "fund_policy")
+    if row is None:
+        row = Setting(key="fund_policy")
+        db.session.add(row)
+    row.value = new
+    switched = f" Switched the policy currency from {old_cur} to {new_cur} (converted at the peg)." \
+        if new_cur != old_cur else ""
+    log("human", "Fund policy changed: " + ", ".join(k.replace("_", " ") for k in changes) + "." + switched,
+        changes=changes, currency=new_cur)
+    db.session.commit()
+    return redirect(url_for("fund.settings", note="Fund policy saved." + switched))

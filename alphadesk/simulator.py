@@ -18,6 +18,9 @@ Rules (all arithmetic in Python, all money in USD: every watched asset is priced
   * Daily loss stop (fund policy, 3%): when realised + unrealised P&L of the day (positions opened in the last
     24 h, plus every position still open) is at or below -3% of the starting cash, record() refuses new positions:
     sim_status becomes "blocked", and the reason is logged.
+  * Rule engine (WP 5B): each new position is checked with rules.check("sim_trade", ...) (stake in USD). A block,
+    or an engine error, refuses it the same way ("blocked", logged with reason "rules"). "Needs approval" opens
+    it: a simulated trade moves no money, and the engine logs why it asked.
   * Closing: target hit -> "target_hit", stop hit -> "stopped", expiry reached -> "expired", each at the price
     observed (a price that jumps past the stop closes at that price, not at the stop). Prices are checked in
     date order, so the first level crossed wins. Each close is logged and added to the criterion's results_so_far.
@@ -172,6 +175,13 @@ def record(suggestion: Suggestion) -> None:
             suggestion_id=suggestion.id, kind="blocked", reason="no_cash", cash=round(cash, 2))
         return
 
+    refused = _rule_refusal(suggestion, stake)  # WP 5B: the rule engine checks every simulated trade
+    if refused:
+        suggestion.sim_status, suggestion.pnl = "blocked", 0.0
+        log(AGENT, f"⛔ Not opened: {name}. {refused}", suggestion_id=suggestion.id, kind="blocked",
+            reason="rules", stake=stake)
+        return
+
     live = latest_price(suggestion.asset)
     entry = live.price if live is not None else suggestion.entry
     if live is not None and suggestion.entry and not math.isclose(entry, suggestion.entry):
@@ -190,6 +200,23 @@ def record(suggestion: Suggestion) -> None:
         suggestion_id=suggestion.id, kind="open", entry=entry, quantity=quantity, stake=stake,
         price_date=live.date.isoformat() if live is not None else None, opened_at=now.isoformat(),
         expiry_days=_expiry_days(suggestion), seconds_per_day=seconds_per_day())
+
+
+def _rule_refusal(suggestion: Suggestion, stake: float) -> str | None:
+    """Why the rule engine refuses this trade, or None. A blocked trade, or an engine error, is refused
+    (never trade on an error). "Needs approval" lets it through: a simulated trade moves no real money, and
+    the reason is logged by the engine."""
+    from . import rules
+
+    payload = {"asset": suggestion.asset, "side": suggestion.side, "stake": stake, "amount": stake, "currency": "USD",
+               "asset_type": "markets", "confidence": suggestion.confidence, "suggestion_id": suggestion.id}
+    try:
+        verdict = rules.check("sim_trade", payload)
+    except Exception as exc:  # noqa: BLE001 - a broken engine must not let a trade through
+        return f"The rule engine failed ({type(exc).__name__}), so the trade is refused"
+    if not getattr(verdict, "allowed", False):
+        return "Blocked by the rule engine: " + ("; ".join(verdict.reasons) if verdict and verdict.reasons else "no reason")
+    return None
 
 
 def _expiry_days(s: Suggestion) -> float:

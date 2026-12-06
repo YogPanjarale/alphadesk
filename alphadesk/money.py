@@ -32,6 +32,24 @@ def amount_spans(text: str) -> list[tuple[float, int, int]]:
     return found
 
 
+# The UAE dirham is pegged to the US dollar, so the rate is a constant (decision D1). No live FX feed.
+AED_PER_USD = 3.6725
+_PER_USD = {"USD": 1.0, "AED": AED_PER_USD}
+
+
+def convert(amount: float | None, from_currency: str | None, to_currency: str | None) -> float | None:
+    """Convert between USD and AED at the peg. None stays None; a missing currency means "already in
+    to_currency". Raises ValueError for any other currency."""
+    if amount is None:
+        return None
+    src, dst = (from_currency or to_currency or "USD").upper(), (to_currency or from_currency or "USD").upper()
+    if src == dst:
+        return float(amount)
+    if src not in _PER_USD or dst not in _PER_USD:
+        raise ValueError(f"Unsupported currency: {src if src not in _PER_USD else dst}")
+    return float(amount) / _PER_USD[src] * _PER_USD[dst]
+
+
 def fmt(price: float, currency: str) -> str:
     return f"${price:,.0f}" if currency == "USD" else f"{currency} {price:,.0f}"
 

@@ -1,19 +1,75 @@
-{# Fund policy and the other settings, read-only (WP 4A). Editing the policy is WP 5B. Needs `settings` (merged with the defaults). #}
-{% set p = settings.fund_policy or {} %}
-<section class="bg-white rounded-xl shadow-sm p-5 mb-6" aria-label="Fund policy">
-  <h2 class="font-semibold">🔒 Fund policy <span class="text-xs font-normal text-slate-500">(read-only here)</span></h2>
-  <p class="text-sm text-slate-500 mb-3">Hard limits that no agent, rule or trust level may exceed. All money is simulated.</p>
-  <dl class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
-    {% if p.get("total_budget") is not none %}<div><dt class="text-slate-500">Total fund budget</dt><dd class="font-mono">${{ "{:,.0f}".format(p.total_budget) }}</dd></div>{% endif %}
-    {% if p.get("max_per_deal") is not none %}<div><dt class="text-slate-500">Maximum per deal</dt><dd class="font-mono">${{ "{:,.0f}".format(p.max_per_deal) }}</dd></div>{% endif %}
-    {% if p.max_share_pct %}
-      <div><dt class="text-slate-500">Maximum share per asset type</dt>
-        <dd>{% for k, pct in p.max_share_pct.items() %}{{ k }} {{ pct }}%{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
-    {% endif %}
-    <div><dt class="text-slate-500">Opening offer</dt><dd>set by the AI, never above fair value</dd></div>
+{# Fund policy (WP 5B): an editable form with the base currency selector, then the other settings read-only.
+   Needs `policy` (policy.fund_policy(), never the raw Setting), `policy_form`, `policy_errors`, `currencies`,
+   `aed_per_usd` and `settings` (merged with the defaults). #}
+{% set p = policy %}
+{% set cur = p.get("currency", "AED") %}
+<section class="bg-white rounded-xl shadow-sm p-5 mb-6" aria-label="Fund policy" id="fund-policy">
+  <h2 class="font-semibold">🔒 Fund policy</h2>
+  <p class="text-sm text-slate-500 mb-3">Hard limits that no agent, rule or trust level may exceed: the rule engine checks
+    every message, deal and simulated trade against them, in code. All money is simulated.</p>
+
+  <dl class="grid sm:grid-cols-3 gap-x-6 gap-y-2 text-sm mb-4">
+    {% if p.get("total_budget") is not none %}<div><dt class="text-slate-500">Total fund budget</dt><dd class="font-mono">{{ cur }} {{ "{:,.0f}".format(p.total_budget) }}</dd></div>{% endif %}
+    {% if p.get("max_per_deal") is not none %}<div><dt class="text-slate-500">Maximum per deal</dt><dd class="font-mono">{{ cur }} {{ "{:,.0f}".format(p.max_per_deal) }}</dd></div>{% endif %}
     {% if p.get("sim_starting_cash") is not none %}<div><dt class="text-slate-500">Simulator starting cash</dt><dd class="font-mono">${{ "{:,.0f}".format(p.sim_starting_cash) }}</dd></div>{% endif %}
-    {% if p.get("sim_daily_loss_stop_pct") is not none %}<div><dt class="text-slate-500">Daily loss stop (simulator)</dt><dd>no new suggestions after a {{ p.sim_daily_loss_stop_pct }}% loss in one day</dd></div>{% endif %}
   </dl>
+
+  {% if policy_errors %}
+  <div class="mb-4 text-sm bg-rose-50 text-rose-800 border border-rose-200 rounded-lg px-3 py-2" role="alert">
+    <p class="font-medium">⚠ Fund policy not saved. Please fix:</p>
+    <ul class="list-disc ml-5">{% for e in policy_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('fund.save_policy') }}" class="grid gap-4">
+    <fieldset>
+      <legend class="text-sm font-medium">Policy currency (the fund's base currency)</legend>
+      <div class="flex gap-3 mt-1">
+        {% for c in currencies %}
+        <label class="flex items-center gap-2 border rounded-lg px-3 py-1.5 {{ 'border-slate-900' if policy_form.currency == c else 'border-slate-200' }}">
+          <input type="radio" name="currency" value="{{ c }}" {% if policy_form.currency == c %}checked{% endif %}>
+          <span>{{ c }}</span>{% if c == cur %}<span class="text-xs bg-slate-900 text-white rounded px-1.5">current</span>{% endif %}
+        </label>
+        {% endfor %}
+      </div>
+      <p class="text-xs text-slate-500 mt-1">Enter the amounts below in <b>{{ cur }}</b>. Picking the other currency converts them
+        at the dirham peg (USD 1 = AED {{ aed_per_usd }}). Deals in AED or USD are converted the same way before they are checked.</p>
+    </fieldset>
+
+    <div class="grid sm:grid-cols-2 gap-4">
+      <label class="text-sm">Total fund budget ({{ cur }})
+        <input name="total_budget" value="{{ policy_form.total_budget }}" inputmode="decimal" required
+               class="mt-1 block w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"></label>
+      <label class="text-sm">Maximum per deal ({{ cur }})
+        <input name="max_per_deal" value="{{ policy_form.max_per_deal }}" inputmode="decimal" required
+               class="mt-1 block w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"></label>
+    </div>
+
+    <fieldset>
+      <legend class="text-sm font-medium">Maximum share of the budget per asset type (%)</legend>
+      <p class="text-xs text-slate-500">Electronics, cars, bikes and "other" count as <i>marketplace</i>. Market trades use the
+        simulator's own USD cash.</p>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-1">
+        {% for bucket, pct in policy_form.shares.items() %}
+        <label class="text-sm capitalize">{{ bucket }}
+          <input name="share_{{ bucket }}" value="{{ pct }}" inputmode="decimal" required
+                 class="mt-1 block w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <div class="grid sm:grid-cols-2 gap-4">
+      <label class="text-sm">Simulator starting cash (always USD)
+        <input name="sim_starting_cash" value="{{ policy_form.sim_starting_cash }}" inputmode="decimal" required
+               class="mt-1 block w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"></label>
+      <label class="text-sm">Daily loss stop for the simulator (%)
+        <input name="sim_daily_loss_stop_pct" value="{{ policy_form.sim_daily_loss_stop_pct }}" inputmode="decimal" required
+               class="mt-1 block w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"></label>
+    </div>
+    <p class="text-sm text-slate-500">Opening offer: set by the AI, never above fair value. Every change here is logged as yours.</p>
+    <div><button class="bg-slate-900 text-white rounded-lg px-5 py-2 hover:bg-slate-700">Save fund policy</button>
+      <a href="{{ url_for('fund.rulebook') }}" class="ml-3 text-sm text-indigo-600 hover:underline">Rulebook →</a></div>
+  </form>
 </section>
 
 <details class="bg-white rounded-xl shadow-sm p-5 mb-6">
