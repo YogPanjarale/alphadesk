@@ -57,7 +57,9 @@ def dashboard_feed():
 def brief():
     """Morning brief (WP 4A): leads grouped by status (new, watching, pursued, dismissed).
     In each group: 🔥 urgent first, then the Appraiser's discount (a valuation with confidence 0 means
-    "fair value unknown" and counts as no discount), then its confidence, then the Scout's score."""
+    "fair value unknown" and counts as no discount), then its confidence, then the Scout's score.
+    Guard-flagged leads (scam, injection) go to the bottom of their group (R30, WP 5D), so scams never top it."""
+    from ..agents.portfolio_manager import is_flagged
     from ..config import DEFAULT_SETTINGS
 
     valuations = {}  # lead id -> latest Valuation (WP 3B)
@@ -68,7 +70,7 @@ def brief():
         v = valuations.get(lead.id)
         known = v is not None and (v.confidence or 0) > 0
         scout_score = ((lead.attributes or {}).get("scout") or {}).get("score") or 0
-        return (not lead.urgent, -(v.discount_pct if known else 0.0), not known,
+        return (is_flagged(lead), not lead.urgent, -(v.discount_pct if known else 0.0), not known,
                 -(v.confidence if known else 0.0), -scout_score)
 
     groups = {"new": [], "watching": [], "pursued": [], "dismissed": []}

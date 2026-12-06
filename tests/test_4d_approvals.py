@@ -123,7 +123,8 @@ def test_level_2_sends_the_first_message_but_holds_later_offers(engine):
     deal, msg, note = start(2)
     assert msg.status == "sent" and "automatically" in note
     assert db.session.get(Deal, deal.id).stage == "contacted"
-    assert calls and calls[0][0] == "send_message" and calls[0][1]["offer"] == 800 and calls[0][1]["kind"] == "first_contact"
+    sends = [c for c in calls if c[0] == "send_message"]  # 5D: start_deal also asks "pursue_deal" first
+    assert sends and sends[0][1]["offer"] == 800 and sends[0][1]["kind"] == "first_contact"
 
     counter = later_message(deal, "Could you do $850?")
     assert trust.apply(counter, deal).auto_send is False and counter.status == "pending_approval"
@@ -149,6 +150,8 @@ def test_level_2_holds_when_the_rule_engine_errors_or_asks(monkeypatch, engine):
     assert msg.status == "pending_approval" and delivered() == []
 
     def boom(action, payload):
+        if action == "pursue_deal":  # 5D: an error on "pursue_deal" means no deal at all (tested in test_5d)
+            return Verdict(allowed=True)
         raise RuntimeError("bad rule")
 
     monkeypatch.setattr(rules, "check", boom)

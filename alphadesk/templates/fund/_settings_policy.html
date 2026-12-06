@@ -4,8 +4,8 @@
   <h2 class="font-semibold">🔒 Fund policy <span class="text-xs font-normal text-slate-500">(read-only here)</span></h2>
   <p class="text-sm text-slate-500 mb-3">Hard limits that no agent, rule or trust level may exceed. All money is simulated.</p>
   <dl class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
-    {% if p.get("total_budget") is not none %}<div><dt class="text-slate-500">Total fund budget</dt><dd class="font-mono">${{ "{:,.0f}".format(p.total_budget) }}</dd></div>{% endif %}
-    {% if p.get("max_per_deal") is not none %}<div><dt class="text-slate-500">Maximum per deal</dt><dd class="font-mono">${{ "{:,.0f}".format(p.max_per_deal) }}</dd></div>{% endif %}
+    {% if p.get("total_budget") is not none %}<div><dt class="text-slate-500">Total fund budget</dt><dd class="font-mono">{{ p.get("currency", "AED") }} {{ "{:,.0f}".format(p.total_budget) }}</dd></div>{% endif %}
+    {% if p.get("max_per_deal") is not none %}<div><dt class="text-slate-500">Maximum per deal</dt><dd class="font-mono">{{ p.get("currency", "AED") }} {{ "{:,.0f}".format(p.max_per_deal) }}</dd></div>{% endif %}
     {% if p.max_share_pct %}
       <div><dt class="text-slate-500">Maximum share per asset type</dt>
         <dd>{% for k, pct in p.max_share_pct.items() %}{{ k }} {{ pct }}%{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
