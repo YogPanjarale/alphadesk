@@ -85,7 +85,7 @@ Already decided: Groq, mixed market (Dubai AED + global USD), the name AlphaDesk
 | WP | Build | Done when |
 |---|---|---|
 | ✅ 7A (Rushil) | Wire the buyer agents into a LangGraph workflow: Scout → Appraiser → Portfolio manager → Rule engine → Closer ↔ Reader | One click on Pursue runs the whole chain |
-| 7B | Seed the demo scenario: the MacBook, the flat, the 6 contacts, planted fake news | `flask seed-demo` resets everything to the demo start |
+| ✅ 7B (Rushil) | Seed the demo scenario: the MacBook, the flat, the 6 contacts, planted fake news | `flask seed-demo` resets everything to the demo start |
 | 7C | Run the markets flow end to end: news → watcher → suggestion → simulator → analyst review | A suggestion appears and is tracked through to a result |
 | 7D | **Live workflow view**: build the graph from the LangGraph definition, poll a state endpoint every 1–2 s, show node states, animate edges, **follow one deal** replay, red edge on caught attacks, new link when a rule is written. Put a compact version on the dashboard. | During a demo run the graph lights up step by step, and replay works |
 | 7E | Fix the bugs found while joining | No crashes along the demo path |

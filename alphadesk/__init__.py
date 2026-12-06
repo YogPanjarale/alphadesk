@@ -1,4 +1,5 @@
 """AlphaDesk: the deal desk of a mid-sized fund.  Run:  flask --app alphadesk run"""
+import click
 from flask import Flask
 
 from .config import DEFAULT_SETTINGS, Config
@@ -83,8 +84,23 @@ def create_app(config: dict | None = None) -> Flask:
         print("Database ready.")
 
     @app.cli.command("seed-demo")
-    def seed_demo():
-        """Reset everything to the start of the demo (WP 7B)."""
-        raise SystemExit("Not built yet: WP 7B")
+    @click.option("--scan", is_flag=True, help="Also run the morning scan, to rehearse the scenes after 0:30.")
+    @click.option("--yes", is_flag=True, help="Don't ask before wiping the database.")
+    def seed_demo(scan, yes):
+        """Reset everything to the start of the demo (WP 7B). Wipes every table; see data/demo.json."""
+        from .demo import reset
+
+        if not yes:
+            click.confirm(f"This deletes everything in {app.config['SQLALCHEMY_DATABASE_URI']} and loads the demo "
+                          "start. Go on?", abort=True)
+        s = reset(scan=scan)
+        print(f"Demo ready: {len(s['sellers'])} sellers, {s['rules']} rules, {s['criteria']} playbook criteria, "
+              f"{s['prices']} prices, {s['news']} headlines; vector DB {s['vectors']}.")
+        for name in s["sellers"]:
+            print(f"  · {name}")
+        if scan:
+            print(f"Scanned: {s['leads']} leads, {s['linked']} linked to a demo seller.")
+        else:
+            print("Next: open the dashboard and click Scan now (scene 0:30).")
 
     return app

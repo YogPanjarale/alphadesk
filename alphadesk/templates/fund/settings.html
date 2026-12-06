@@ -63,4 +63,18 @@
 </form>
 
 {% include "fund/_settings_policy.html" %}
+
+{# WP 7B: reset to the start of the demo (same as `flask --app alphadesk seed-demo`) #}
+<section class="mt-8 bg-white rounded-xl shadow-sm p-4 border border-rose-200">
+  <h2 class="font-semibold">⟲ Reset the demo</h2>
+  <p class="text-sm text-slate-500 mt-1">Deletes <span class="font-medium">every</span> lead, deal, message, rule, suggestion and log, then loads the demo start from
+    <code>data/demo.json</code>: the 6 dummy sellers with their secret prices, the starting rulebook and playbook, and the sample market prices and headlines.</p>
+  <form method="post" action="{{ url_for('fund.reset_demo') }}" class="mt-3 flex flex-wrap items-end gap-3 text-sm">
+    <label class="flex flex-col gap-1">Type RESET to confirm
+      <input name="confirm" required autocomplete="off" placeholder="RESET" class="border rounded px-2 py-1.5 w-32">
+    </label>
+    <label class="flex items-center gap-2"><input type="checkbox" name="scan" value="1"> Also run the morning scan</label>
+    <button class="bg-rose-700 text-white rounded px-4 py-1.5 hover:bg-rose-800">⟲ Reset the demo</button>
+  </form>
+</section>
 {% endblock %}

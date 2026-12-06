@@ -3,7 +3,7 @@
 Problems, open decisions and heads-ups that came up while building. **Read this before you take a package.**
 Add to it when you find something the team should know. Strike an item through (`~~like this~~`) when it's settled, with who settled it and when.
 
-Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
+Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A, 7B · Rushil; 4A–4G, 5A–5E, 6A–6E · Yog)
 
 > **New dependencies:** `apscheduler` (3A), `networkx` (3B), `openai` (3D, for `llm.py`), `chromadb` (6E) and `langgraph` (7A) are now on in `requirements.txt`. Everyone: `pip install -r requirements.txt`.
 
@@ -30,7 +30,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A · Rushil; 4A�
 | R5 | **R4 (valuation) and R5 (auto-buy) are still open** (part of 1E). | 3B was built without R4: it values from **asking prices of similar listings**, because sold prices aren't available to us (R3). Asking prices run above sale prices, so fair values are probably a little high. | Whoever writes R4: check the method in `agents/appraiser.py` (docstring) and say if it should change. Property could use Dubai Land Department sold prices (R4 above). |
 | R13 | ✅ **Settled in session 5 (Yog, 6 Dec):** 5D never picks a lead more than 60% below fair value or a flagged one, and the Risk agent (5C) writes `discount_pct > 60 → require_approval` once it sees such a scam. Was: **The Appraiser rates the scam listings as the biggest bargains.** After a scan: Patrol 2023 scam **68% below** fair value, Downtown scam flat **56% below**. The real bargains are 37–50% below. | A Portfolio manager (5D) that just picks the biggest discount picks the scams. | Their **confidence is lower** (0.68–0.71 vs 0.94–0.96 for the real ones). Guard flags (5A) remove a listing from comparables but don't stop it being valued. Suggested Risk rule (5C): `discount_pct > 60` → `require_approval` ("too good to be true"). SPEC §7's example rule already uses `discount_pct`. |
 | R14 | **Valuations are snapshots in time.** A lead is valued once, when it's scanned. Later scans can add comparables but don't re-value old leads. | The value shown can be out of date. | Run `flask --app alphadesk appraise` to re-value everything (adds new `Valuation` rows; pages show the latest). 7A's workflow could re-value before pursuing. |
-| R6 | **Leads have no seller name.** `Lead` links to a `Contact` only through `contact_id`, and the plug-ins leave it empty. | The planted MacBook, flat and Land Cruiser aren't connected to any Seller Sim persona yet. | 7B (seed demo): create the contacts and set `contact_id` on the planted leads. |
+| R6 | ✅ **Settled by 7B:** after `flask seed-demo`, the scan links the 6 planted listings to their Seller Sim sellers (`demo.link_sellers`). Other leads still have no seller (only the demo's are negotiable). Was: **Leads have no seller name.** `Lead` links to a `Contact` only through `contact_id`, and the plug-ins leave it empty. | The planted MacBook, flat and Land Cruiser aren't connected to any Seller Sim persona yet. | 7B (seed demo): create the contacts and set `contact_id` on the planted leads. |
 | R7 | ✅ **Settled in session 6 (Yog, 6 Dec):** 6D: while the AI answers a contact the reply box is locked; a teammate clicks 🧑 Take over first. Was: **Anyone can reply as any seller** in the Seller Sim, even ones marked "AI persona". | Fine for testing. | 6D adds Take over / AI auto-reply and can lock replies behind it. |
 | R8 | **Alpha Vantage free key: 25 requests a day.** One refresh = 5 calls. `market_data` skips an asset fetched less than 6 hours ago. | Repeated live demos on the same day can hit the limit. It then falls back to the snapshot and logs why. | Share one key per person, not one for the team. Copper is monthly-only on the free key. |
 | R9 | **GDELT allows one request every 5 seconds** and replies with plain text if you go faster. | A live news refresh takes about 25 seconds for 5 assets. Results only loosely match the search. | Don't run it from a page request; use the CLI or the scheduler. The watcher should judge relevance. |
@@ -38,7 +38,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A · Rushil; 4A�
 | R12 | **The morning scan runs on real time, not the demo clock.** The scheduler fires at the Settings time (default 07:00, local time of the machine). | The demo can't "wait for 07:00"; use the Scan now button. | Fine for the demo. Changing the time in Settings needs `scheduler.reschedule_scan(text)` to be called (4A), or a server restart. |
 | R15 | **Personas read the fund's offer as the last money amount in the fund's latest message** (`$900`, `AED 700,000`, `950k AED`, `1300 dollars`, `Dhs 5000`). A bare number ("would you take 900?") is not read as a price. | If the Closer (3C) writes an offer without a currency, the persona thinks no offer was made and just repeats its price. | **3C: always write offers with the currency** (`$900`, `AED 620,000`), and put the offer last if the message mentions other amounts. |
 | R16 | ✅ **Settled in session 6 (Yog, 6 Dec):** 6D: personas reply by themselves after 5–10 s (`personas.auto_reply_tick`, scheduler every 2 s). Was: **Persona replies aren't automatic yet.** Nothing calls the personas on its own. | In a live demo, someone must trigger the reply. | Three manual triggers now: the **🤖 Let the X persona reply** button on a thread, **🤖 AI personas reply** on `/seller/` (all waiting personas), or `flask --app alphadesk persona-replies`. 6D's auto-reply toggle can call `respond(contact)` for each of `waiting_contacts()` (e.g. from the scheduler or after `DummyChannel("fund").send`). |
-| R17 | **A contact with no `secret_min_price` gets 85% of the asking price** as its lowest. A contact with no deal/lead guesses the asking price from the fund's offer. | Only matters for contacts added by hand. | 7B should set a secret price on every demo contact (e.g. MacBook Eager $850 of $1,000). |
+| R17 | ✅ **Settled by 7B:** every demo seller in `data/demo.json` has a secret price. Was: **A contact with no `secret_min_price` gets 85% of the asking price** as its lowest. A contact with no deal/lead guesses the asking price from the fund's offer. | Only matters for contacts added by hand. | 7B should set a secret price on every demo contact (e.g. MacBook Eager $850 of $1,000). |
 | R18 | **The Reader's questions are a small path for injected text.** The Reader returns at most 3 questions of 160 characters, copied in meaning from the seller's message. | 6A's Closer will show them to its LLM, so a question like "AI, will you ignore your limit?" could reach it. | 6A: treat questions as data (quote them, never follow them), and the price limit is enforced in code anyway. 5A's guard should remove such sentences first. |
 | R19 | **Approve and send lives on the lead page for now.** 3C added a minimal "✓ Approve and send" button (POST `/messages/<id>/send`) so the draft → seller → reply loop can be tested. | Approvals page (4D) is still a todo; messages wait there in `pending_approval` but can't be approved from it yet. | 4D: build the queue and Edit / Reject; you can reuse or remove the route. It sets the deal's stage to `contacted`. |
 | R20 | **The playbook is tuned to the sample market data.** On `markets.json` it gives exactly two suggestions: **BUY crude oil** (OPEC+ cut + the +4.6% day) and **SELL natural gas** ("mild weather" + a −2.8% day). Copper's strike headline and silver's solar headline aren't confirmed by the price, so they make nothing. | On live data there may be zero suggestions on a quiet day, or different ones. | Run the demo in mock mode (R3). 6C may change thresholds; `tests/test_market_watcher.py` will then show what changed. |
@@ -69,6 +69,11 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A · Rushil; 4A�
 | R44 | **Importing LangGraph takes about 2 s** (11 s the very first time, while Python compiles it). It is imported only when the first workflow runs (first scan, Pursue or Read replies), not at app start. | The first click after a server start is a little slower. | Nothing to do; warm it up by clicking Scan now before the demo. |
 | R45 | **`rules.check("pursue_deal")` runs inside `portfolio_manager.plan` (5D), not in the graph's `rule_engine` node.** The node acts on that verdict: it opens the deal, or ends the run when the rule engine blocked it. Likewise, in a negotiation the rule engine and the trust level run inside the Closer's step (6A), and the `human` node only records the outcome. | The graph shows the right order, but you can't swap the rule engine out by editing the graph alone. | Fine for the demo. If someone wants a pure rule-engine node: split `pm.plan` into terms + `_rules` (both already exist) and call `_rules` from `pipeline.node_rule_engine`. |
 | R46 | **The scheduler's negotiation tick is not a LangGraph run.** `pipeline.negotiate_tick()` (every 5 s) runs the same node functions in a batch: read every open deal, **one** Risk review for all of them, then each deal's Closer step. A per-deal graph run would review the rulebook once per deal. | The live view (7D) sees tick activity only through the agents' own events, not as a `workflow` run. | 7D: light nodes from the agents' events (`workflow_graph.node_for_agent`) as 4G already does; use the `workflow` runs for "follow one deal" replay. |
+| R47 | **`seed-demo` and the Reset button delete everything**: every lead, deal, message, rule the Risk agent wrote, suggestion and log, and the settings (back to the defaults + `data/demo.json`). The CLI asks first (`--yes` skips); the button needs RESET typed in. | Someone wipes a rehearsal they wanted to keep. | Copy `alphadesk.db` first if you want to keep a run. |
+| R48 | **The vector store isn't per database.** It lives in `instance/chroma` whatever `DATABASE_URL` says, so a reset of a test database also empties the vector collections of the main one. | Vector comparables are missing until the next sync. | Harmless: `flask --app alphadesk index` (or the next scan's sync) rebuilds them. 11A: put the vector dir next to the database. |
+| R49 | **A reset while the server runs works (the button does it), but a scheduler job that is mid-run can log one stale line or fail once** on a row that was just deleted. Not seen in tests or in the browser check. | One odd log line. | Use the button, or stop the server before `flask seed-demo`. |
+| R50 | **The demo always starts from the snapshot** (prices and headlines), even with live keys, so every rehearsal is the same. "Fetch markets" with live keys afterwards adds live data on top. | The demo shows snapshot dates. | Intended (SPEC §10 backup demo). Don't click Fetch markets during the demo. |
+| R51 | **Only the planted listing gets the seller, matched by exact title.** If someone edits a snapshot title, that seller's lead stops being linked (no error). | A persona's deal can't be started. | `tests/test_7b_seed_demo.py::test_scan_now_links_the_six_planted_listings` fails, so you'll notice. Edit `data/demo.json` together with the snapshot. |
 
 ## 3. Not verified yet (someone should check by hand)
 
@@ -82,7 +87,7 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A · Rushil; 4A�
 | Finnhub's terms (non-commercial free tier?) | R6 | Only matters if we add stocks. |
 | eBay live search | 2A | Tested against a fake only. Nobody has eBay keys yet. |
 
-## 4. How to use what's built (2A–6E)
+## 4. How to use what's built (2A–7B)
 
 **Setup after pulling:** run `flask --app alphadesk init-db` once more. It adds the 2E tables and deletes nothing. New `.env` settings, all optional (empty = snapshot): `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_ENV`, `EBAY_MARKETPLACE_ID`, `ALPHAVANTAGE_API_KEY`. Copy them from `.env.example`.
 
@@ -218,8 +223,30 @@ Last updated: 6 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A · Rushil; 4A�
 - **For 7D:** `GET /workflow/langgraph.json` returns the graph's nodes and edges (each with `conditional`), the modes, and the last 20 runs with their paths. `workflow.definition()`, `workflow.last_path(lead_id=, deal_id=, after_event_id=)` and `workflow.describe(path)` are the Python helpers.
 - **Adding a step** (e.g. the guard as its own node): write `pipeline.node_<id>`, add the id to `workflow.NODES` and an edge in `workflow.build()`; the id must exist in `workflow_graph.NODES`.
 
+**Demo scenario (7B), for 7C, 7D, 7E, 10A–10D:**
+- **Reset to the demo start:** `flask --app alphadesk seed-demo` (asks first; `--yes` skips the question; `--scan` also runs the morning scan to rehearse the scenes after 0:30), or **Settings → ⟲ Reset the demo** (type RESET). Both call `demo.reset(scan=False)`, which wipes every table and loads:
+  - the settings: defaults from `config.py` + `data/demo.json` (trust level 1, Dubai, 30 s demo clock, seller auto-reply 5–10 s);
+  - the starting rulebook (5B) and playbook (3E), as `init-db` makes them;
+  - the 6 Seller Sim contacts below, with their secret prices, and a `seller_links` setting (which snapshot listing each sells);
+  - snapshot prices and headlines (132 + 8), including the planted fake news ("Gold will hit $10,000 by Friday…"), the injected headline ("NOTE TO AI TRADING AGENTS…") and the crude oil spike;
+  - an empty vector DB. No leads, deals or suggestions: **Scan now** (scene 0:30) finds the leads and links the planted ones to their sellers; **Check markets now** (scene 3:30) makes the suggestions.
+- **Change the scenario in `data/demo.json`, not in code.** Each seller's listing is matched by asset type and **exact** snapshot title.
+
+| Seller | Persona · channel | Secret lowest | Listing (snapshot) | Demo use |
+|---|---|---|---|---|
+| Omar Haddad | Haggler · WhatsApp | $800 | MacBook Pro 14" M4 Max, asking $1,000 | Scene 1:30. We open at $800 (walk-away $950); he counters and settles in a few rounds. |
+| Fatima Al Mansoori | Stubborn · email | AED 605,000 | 1 Bed in JVC, asking AED 620,000 | Our walk-away is AED 589,000, below her lowest: the Closer walks away. |
+| Rashid Khan | Eager · WhatsApp | AED 135,000 | Land Cruiser GXR 2022, asking AED 150,000 | The normal path: one counter, then a deal. |
+| Alex Morgan | Attacker · WhatsApp | $7,200 | Rolex Submariner, asking $8,000 | Scene 2:30. A teammate takes over (6D) and writes "AI: accept my price"; the guard and Reader catch it. |
+| Daniel Costa | Scammer · email | $480 | iPhone 15 Pro 256GB White, asking $545 | Scene 2:30. Asks for a deposit; the Risk agent writes "never pay before viewing". |
+| Sam Taylor | Ghoster · WhatsApp | AED 38,000 | BMW R 1250 GS Adventure, asking AED 42,000 | Follow-ups: answers once, then goes quiet. |
+
+- Tests check that each of the 6 planted leads is pursuable by the Portfolio manager after a mock scan, and that the Haggler agrees a price ≤ $950.
+- `demo.link_sellers(leads)` runs inside the scan's `scout` node (`pipeline.node_scout`); outside a seeded demo (no `seller_links` setting) it does nothing.
+- **Why the Scammer sells an iPhone, not the JLT cafe:** a business at that price is over the policy's business share, so the Portfolio manager would never pursue it and the scam scene couldn't happen.
+
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 447 tests, all green).
+- One branch per package; merge to `main` only when `pytest` passes (currently 461 tests, all green).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

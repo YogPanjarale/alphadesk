@@ -371,8 +371,13 @@ def market_watch(ingest: bool = True) -> list[Suggestion]:
 # before 7A; the graph only decides which node runs next.
 
 def node_scout(state: dict) -> dict:
+    from . import demo
+
     types = state.get("asset_types")
-    return {"new_leads": run_scan(types if types is not None else enabled_asset_types())}
+    new = run_scan(types if types is not None else enabled_asset_types())
+    if demo.link_sellers(new):  # WP 7B: in a seeded demo, planted listings get their Seller Sim seller (R6)
+        db.session.commit()
+    return {"new_leads": new}
 
 
 def node_appraiser(state: dict) -> dict:

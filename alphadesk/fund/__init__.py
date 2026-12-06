@@ -846,6 +846,21 @@ def save_settings():
     return redirect(url_for("fund.settings", note=note))
 
 
+@bp.route("/settings/reset-demo", methods=["POST"])
+def reset_demo():
+    """The "Reset the demo" button (WP 7B): same as `flask seed-demo`. Wipes every table. The form must send
+    confirm=RESET (typed by the person), so a stray click can't wipe the database."""
+    from .. import demo
+
+    if request.form.get("confirm", "").strip().upper() != "RESET":
+        return redirect(url_for("fund.settings", note="Not reset: type RESET to confirm."))
+    s = demo.reset(scan=request.form.get("scan") == "1")
+    note = f"Demo reset: {len(s['sellers'])} sellers, {s['prices']} prices, {s['news']} headlines."
+    if request.form.get("scan") == "1":
+        note += f" Scanned {s['leads']} leads, {s['linked']} with a demo seller."
+    return redirect(url_for("fund.settings", note=note))
+
+
 @bp.route("/settings/policy", methods=["POST"])
 def save_policy():
     """Edit the fund policy (WP 5B). The amounts are entered in the CURRENT policy currency; picking the other
