@@ -1,0 +1,10 @@
+{# WP 6D: the global AI auto-reply switch (Setting seller_auto_reply). Needs: auto_on; optional: contact. #}
+<form method="post" action="{{ url_for('seller.auto_reply_switch') }}" class="flex items-center gap-2 text-sm" data-auto-reply-switch>
+  <input type="hidden" name="on" value="{{ '0' if auto_on else '1' }}">
+  {% if contact %}<input type="hidden" name="contact_id" value="{{ contact.id }}">{% endif %}
+  <span class="{{ 'text-emerald-800' if auto_on else 'text-slate-500' }}">
+    {{ "🤖 AI auto-reply: ON for all personas" if auto_on else "⏸ AI auto-reply: OFF for everyone" }}</span>
+  <button class="border rounded px-2 py-1 hover:bg-slate-50 {{ 'border-slate-400 text-slate-700' if auto_on else 'border-emerald-700 text-emerald-800' }}"
+          title="{{ 'Personas stop answering on their own; the manual reply buttons still work' if auto_on else 'Personas answer fund messages on their own after a few seconds' }}">
+    {{ "Switch off" if auto_on else "Switch on" }}</button>
+</form>

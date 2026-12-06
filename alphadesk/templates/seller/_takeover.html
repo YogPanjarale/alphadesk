@@ -1,0 +1,24 @@
+{# WP 6D: who answers this contact, and the Take over / Hand back to AI button.
+   Needs: c (the contact), auto (personas.auto_reply_status); optional: back ("list" on the contact list). #}
+{% if auto.mode == "none" %}
+  <span class="text-xs text-slate-500" data-control="none">🧑 No AI persona: a teammate answers by hand</span>
+{% elif auto.mode == "human" %}
+  <span class="inline-flex flex-wrap items-center gap-2" data-control="human">
+    <span class="text-xs bg-violet-50 text-violet-800 border border-violet-200 rounded px-2 py-0.5">🧑 A teammate is answering · AI auto-reply off</span>
+    <form method="post" action="{{ url_for('seller.hand_back', contact_id=c.id) }}">
+      {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+      <button class="text-xs border border-emerald-700 text-emerald-800 rounded px-2 py-0.5 hover:bg-emerald-50"
+              title="The {{ c.persona|capitalize }} persona answers on its own again">🤖 Hand back to AI</button>
+    </form>
+  </span>
+{% else %}
+  <span class="inline-flex flex-wrap items-center gap-2" data-control="ai">
+    <span class="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 rounded px-2 py-0.5">
+      🤖 AI persona · {{ "AI auto-reply on" if auto.mode == "on" else "AI auto-reply off (switched off for everyone)" }}</span>
+    <form method="post" action="{{ url_for('seller.take_over', contact_id=c.id) }}">
+      {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+      <button class="text-xs bg-violet-700 text-white rounded px-2 py-0.5 hover:bg-violet-800"
+              title="Stop the AI and answer as {{ c.name }} yourself; the thread stays as it is">🧑 Take over</button>
+    </form>
+  </span>
+{% endif %}

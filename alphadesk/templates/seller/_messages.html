@@ -1,5 +1,6 @@
 {# One thread, from the seller's point of view: "in" (seller → fund) is mine, "out" (fund → seller) is theirs.
-   WP 5A: under my own messages, what the fund's guard caught (so a teammate playing the Attacker sees it). #}
+   WP 5A: under my own messages, what the fund's guard caught (so a teammate playing the Attacker sees it).
+   WP 6D: `auto` (personas.auto_reply_status) adds the "typing…" hint while an AI auto-reply is due. #}
 {% if not messages %}
   <p class="text-center text-sm text-slate-400 py-10">No messages yet. When the fund writes, it shows up here.</p>
 {% elif contact.channel == "whatsapp" %}
@@ -35,3 +36,4 @@
   {% endfor %}
   </div>
 {% endif %}
+{% include "seller/_typing.html" %}
