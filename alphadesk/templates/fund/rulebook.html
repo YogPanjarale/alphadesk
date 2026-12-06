@@ -1,7 +1,102 @@
 {% extends "fund/layout.html" %}
-{% from "_macros.html" import todo, page_title %}
+{% from "_macros.html" import page_title %}
 {% block content %}
-{{ page_title("Rulebook", "Rules written by the Risk agent, enforced in code") }}
-{% for r in rules %}<p>v{{ r.version }} · {{ r.action }} · {{ r.reason }} · {{ r.status }}</p>{% endfor %}
-{{ todo("5B + 5C", "Current rules with their reason, author, version and history") }}
+{{ page_title("Rulebook", "Rules written by the Risk agent or a person, enforced in code on every message, deal and simulated trade") }}
+
+{% if note %}<p class="mb-4 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">✓ {{ note }}</p>{% endif %}
+{% if error %}<p class="mb-4 text-sm bg-rose-50 text-rose-800 border border-rose-200 rounded-lg px-3 py-2" role="alert">⚠ {{ error }}</p>{% endif %}
+
+<div class="mb-6 bg-white rounded-xl shadow-sm p-4 flex flex-wrap items-start justify-between gap-4">
+  <div class="text-sm">
+    <p class="font-medium">🔒 Always enforced first: the fund policy ({{ policy.currency }})</p>
+    <p class="text-slate-600 mt-1">
+      ⛔ Block anything above <b class="font-mono">{{ policy.currency }} {{ "{:,.0f}".format(policy.max_per_deal) }}</b> per deal ·
+      ⛔ block a deal that takes committed spend above the <b class="font-mono">{{ policy.currency }} {{ "{:,.0f}".format(policy.total_budget) }}</b> budget ·
+      ⛔ block a deal above its asset type's share
+      ({% for k, pct in (policy.max_share_pct or {}).items() %}{{ k }} {{ pct }}%{% if not loop.last %}, {% endif %}{% endfor %}).
+    </p>
+    <p class="text-xs text-slate-500 mt-1">Committed = the agreed price of agreed deals plus the walk-away price of open deals, converted at the peg.
+      No rule can loosen these. <a href="{{ url_for('fund.settings') }}#fund-policy" class="text-indigo-600 hover:underline">Change in Settings →</a></p>
+  </div>
+  <form method="post" action="/risk/review">
+    <button class="bg-slate-900 text-white rounded-lg px-4 py-2 text-sm hover:bg-slate-700">🛡 Run risk review</button>
+  </form>
+</div>
+
+<div class="grid lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2 space-y-6">
+    <section>
+      <h2 class="text-lg font-semibold mb-2">✅ Active rules <span class="text-sm font-normal text-slate-500">({{ active|length }})</span></h2>
+      {% if active %}<ul class="space-y-3">{% for row in active %}{% include "fund/_rulebook_rule.html" %}{% endfor %}</ul>
+      {% else %}<p class="text-sm text-slate-500">No active rules: only the fund policy is enforced. The Risk agent writes rules as it learns.</p>{% endif %}
+    </section>
+
+    <section>
+      <h2 class="text-lg font-semibold mb-2">⏳ Waiting for approval <span class="text-sm font-normal text-slate-500">({{ pending|length }})</span></h2>
+      <p class="text-sm text-slate-500 mb-2">Rules that loosen a limit only apply after a person approves them (also on
+        <a href="{{ url_for('fund.approvals') }}" class="text-indigo-600 hover:underline">Approvals</a>).</p>
+      {% if pending %}<ul class="space-y-3">{% for row in pending %}{% include "fund/_rulebook_rule.html" %}{% endfor %}</ul>
+      {% else %}<p class="text-sm text-slate-500">Nothing waiting.</p>{% endif %}
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm p-5">
+      <h2 class="font-semibold mb-1">➕ Add a rule</h2>
+      <p class="text-sm text-slate-500 mb-3">A rule can only block or ask a person: it never loosens the fund policy. It is active at once.</p>
+      <form method="post" action="{{ url_for('fund.add_rule') }}" class="grid sm:grid-cols-2 gap-3 text-sm">
+        <label>When checking
+          <select name="applies_to" class="mt-1 block w-full border border-slate-300 rounded-lg px-2 py-1.5">
+            <option value="any">any action</option>
+            {% for key, words in actions.items() %}<option value="{{ key }}">{{ words }}</option>{% endfor %}
+          </select></label>
+        <label>For
+          <select name="scope" class="mt-1 block w-full border border-slate-300 rounded-lg px-2 py-1.5">
+            {% for s in scopes %}<option value="{{ s }}">{{ "every asset type" if s == "all" else s }}</option>{% endfor %}
+          </select></label>
+        <label>If
+          <select name="field" class="mt-1 block w-full border border-slate-300 rounded-lg px-2 py-1.5">
+            {% for f in fields %}<option value="{{ f }}">{{ field_words.get(f, f) }} ({{ f }})</option>{% endfor %}
+          </select></label>
+        <label>Comparison
+          <select name="op" class="mt-1 block w-full border border-slate-300 rounded-lg px-2 py-1.5">
+            {% for op, words in ops.items() %}<option value="{{ op }}">{{ words }}</option>{% endfor %}
+          </select></label>
+        <label>Value <span class="text-xs text-slate-500">(a number, yes/no, a word, or a comma list for "is one of")</span>
+          <input name="value" required class="mt-1 block w-full border border-slate-300 rounded-lg px-2 py-1.5" placeholder="e.g. 60 or upfront_payment"></label>
+        <label>Then
+          <select name="rule_action" class="mt-1 block w-full border border-slate-300 rounded-lg px-2 py-1.5">
+            <option value="require_approval">✋ ask a person</option>
+            <option value="block">⛔ block</option>
+          </select></label>
+        <label class="sm:col-span-2">Why <span class="text-xs text-slate-500">(shown with every block)</span>
+          <input name="reason" required maxlength="500" class="mt-1 block w-full border border-slate-300 rounded-lg px-2 py-1.5"></label>
+        <div class="sm:col-span-2"><button class="bg-slate-900 text-white rounded-lg px-4 py-2 hover:bg-slate-700">Add rule</button></div>
+      </form>
+    </section>
+
+    <section>
+      <details {% if retired|length <= 3 and retired %}open{% endif %}>
+        <summary class="cursor-pointer text-lg font-semibold">🗄 Retired and rejected rules <span class="text-sm font-normal text-slate-500">({{ retired|length }})</span></summary>
+        {% if retired %}<ul class="space-y-3 mt-2 opacity-80">{% for row in retired %}{% include "fund/_rulebook_rule.html" %}{% endfor %}</ul>
+        {% else %}<p class="text-sm text-slate-500 mt-2">None yet.</p>{% endif %}
+      </details>
+    </section>
+  </div>
+
+  <aside class="space-y-6">
+    <section class="bg-white rounded-xl shadow-sm p-5">
+      <h2 class="font-semibold mb-2">⚖️ Recent rule-engine decisions</h2>
+      <div id="rulebook-decisions" hx-get="{{ url_for('fund.rulebook_decisions') }}" hx-trigger="every 5s">
+        {% include "fund/_rulebook_decisions.html" %}
+      </div>
+    </section>
+    <section class="bg-white rounded-xl shadow-sm p-5">
+      <h2 class="font-semibold mb-2">🛡️ Risk agent</h2>
+      {% if risk_events %}
+      <ul class="text-sm divide-y divide-slate-100">{% for e in risk_events %}
+        <li class="py-2"><span class="text-xs text-slate-500">{{ e.ts.strftime("%d %b %H:%M") if e.ts else "" }}</span> {{ e.message }}</li>
+      {% endfor %}</ul>
+      {% else %}<p class="text-sm text-slate-500">The Risk agent hasn't written anything yet. Run a risk review after a deal or a scam.</p>{% endif %}
+    </section>
+  </aside>
+</div>
 {% endblock %}

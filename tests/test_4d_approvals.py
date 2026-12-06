@@ -136,10 +136,20 @@ def test_level_2_sends_the_first_message_but_holds_later_offers(engine):
     assert [m.id for m in delivered()] == [msg.id]
 
 
-def test_level_2_holds_when_the_rule_engine_is_not_built(app):
-    _deal, msg, note = start(2)  # rules.check is still the 5B stub here
-    assert msg.status == "pending_approval" and note == "Opening message drafted." and delivered() == []
-    assert any("not built" in e.message for e in Event.query.filter_by(agent="trust"))
+def test_level_2_auto_sends_when_the_real_rule_engine_allows(app):
+    # Was "holds when the rule engine is not built" (stub). With 5B's real engine and no rules, the first
+    # message is within the fund policy, so it goes by itself.
+    _deal, msg, note = start(2)
+    assert msg.status == "sent" and "automatically" in note and [m.id for m in delivered()] == [msg.id]
+    assert not any("not built" in e.message for e in Event.query.filter_by(agent="trust"))
+
+
+def test_level_2_holds_when_a_real_rule_blocks(app):
+    db.session.add(Rule(condition={"field": "offer", "op": ">", "value": 500}, action="block", reason="test cap"))
+    db.session.commit()
+    _deal, msg, _note = start(2)
+    assert msg.status == "pending_approval" and delivered() == []
+    assert any("test cap" in e.message for e in Event.query.filter_by(agent="rule_engine"))
 
 
 def test_level_2_holds_when_the_rule_engine_errors_or_asks(monkeypatch, engine):
