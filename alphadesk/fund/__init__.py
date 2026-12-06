@@ -193,8 +193,34 @@ def read_replies(deal_id):
 
     deal = db.session.get(Deal, deal_id) or abort(404)
     results = read_new(deal.id)
-    return redirect(url_for("fund.lead", lead_id=deal.lead_id, note=f"The Reader read {len(results)} new repl"
-                            f"{'y' if len(results) == 1 else 'ies'}."))
+    note = f"The Reader read {len(results)} new repl{'y' if len(results) == 1 else 'ies'}."
+    if results:  # the Risk agent (5C) learns from the new flags and outcomes; never from the text
+        from ..agents.risk_agent import review
+        from ..models import log
+
+        try:
+            rules = review()
+        except Exception as exc:  # a failed review must not lose the Reader's work; no rule is written
+            db.session.rollback()
+            log("risk_agent", f"Risk review failed ({type(exc).__name__}), no rule written", error=str(exc)[:300])
+            db.session.commit()
+            rules = []
+        if rules:
+            note += f" The Risk agent wrote {len(rules)} rule change{'s' if len(rules) != 1 else ''}."
+    return redirect(url_for("fund.lead", lead_id=deal.lead_id, note=note))
+
+
+@bp.route("/risk/review", methods=["POST"])
+def risk_review():
+    """Run the Risk agent now (WP 5C). The rulebook page (5B) has the button; the scheduler runs it daily."""
+    from ..agents.risk_agent import review
+
+    rules = review()
+    active = sum(r.status == "active" for r in rules)
+    note = (f"The Risk agent wrote {active} active rule{'s' if active != 1 else ''} and "
+            f"{len(rules) - active} change{'s' if len(rules) - active != 1 else ''} waiting for approval."
+            if rules else "The Risk agent found nothing new to change.")
+    return redirect(url_for("fund.rulebook", note=note))
 
 
 @bp.route("/leads/<int:lead_id>/graph.json")
