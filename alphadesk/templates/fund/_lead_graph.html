@@ -1,0 +1,148 @@
+{# WP 4B: the comparables knowledge graph, drawn with Cytoscape.js from /leads/<id>/graph.json (WP 3B).
+   If the library or the JSON can't load (offline demo), a message points to the comparables table instead. #}
+{% set cur = lead.currency or "USD" %}
+<section class="bg-white rounded-xl shadow-sm p-4 mb-6" aria-labelledby="lead-graph-title">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+    <h2 id="lead-graph-title" class="font-semibold">Comparables graph</h2>
+    <a class="text-xs text-slate-500 underline" href="{{ url_for('fund.lead_graph', lead_id=lead.id) }}">graph.json</a>
+  </div>
+  <p id="lead-graph-status" class="text-xs text-slate-500 mb-3" aria-live="polite">Loading the knowledge graph…</p>
+  <div class="flex flex-col lg:flex-row gap-4">
+    <div id="lead-graph" class="flex-1 h-96 rounded-lg border border-slate-200 bg-slate-50"
+         data-src="{{ url_for('fund.lead_graph', lead_id=lead.id) }}"
+         role="img" aria-label="Graph of this lead, its comparable listings and shared attributes. The same listings are in the comparables table."></div>
+    <ul class="lg:w-60 shrink-0 text-xs text-slate-600 space-y-2" aria-label="Legend">
+      <li class="flex items-center gap-2"><span class="shrink-0 text-emerald-700 text-lg leading-none w-5 text-center">★</span><span><b>This lead</b>, with its asking price</span></li>
+      <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-4 h-4 mx-0.5 rounded-full bg-sky-600"></span><span><b>Comparable listing</b>, labelled with its asking price. Click to open it.</span></li>
+      <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-4 h-4 mx-0.5 rounded-full bg-white border-2 border-dashed border-slate-400"></span><span><b>Similar but not used</b> in the valuation (outlier price)</span></li>
+      <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-5 h-3 rounded bg-slate-200 border border-slate-400"></span><span><b>Shared attribute</b> (model, make, area…)</span></li>
+      <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-5 h-1.5 bg-slate-600 rounded"></span><span><b>Thicker line = more similar</b>; the % is the similarity to this lead</span></li>
+      <li class="flex items-center gap-2"><span class="shrink-0 inline-block w-5 border-t-2 border-dotted border-slate-400"></span><span><b>Dotted line</b> = has this attribute</span></li>
+    </ul>
+  </div>
+</section>
+
+<script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script>
+(function () {
+  const box = document.getElementById("lead-graph");
+  const status = document.getElementById("lead-graph-status");
+  const currency = {{ cur|tojson }};
+  const usedIds = {{ used_ids|tojson }};  // null = not valued yet, so nothing is marked "not used"
+  const leadUrl = (id) => {{ url_for('fund.lead', lead_id=0)|tojson }}.replace(/\/0$/, "/" + id);
+  const fmt = (n) => Math.round(n).toLocaleString("en-US");
+  const fallback = "The same listings are in the comparables table below.";
+
+  if (!window.cytoscape) {
+    status.textContent = "⚠ The graph library could not load (offline?). " + fallback;
+    box.classList.add("hidden");
+    return;
+  }
+  fetch(box.dataset.src, {headers: {"Accept": "application/json"}})
+    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then((data) => draw(data.elements || {nodes: [], edges: []}))
+    .catch((err) => {
+      status.textContent = "⚠ Could not load the graph (" + err.message + "). " + fallback;
+      box.classList.add("hidden");
+    });
+
+  function draw(els) {
+    const target = els.nodes.find((n) => n.data.is_target);
+    const targetId = target ? target.data.id : null;
+    let comps = 0, unused = 0;
+    els.nodes.forEach(({data: d}) => {
+      if (d.kind === "lead") {
+        if (d.is_target) {
+          d.role = "target";
+          d.display = "This lead\n" + fmt(d.price) + " " + currency;
+        } else {
+          comps += 1;
+          const used = usedIds === null || usedIds.includes(d.lead_id);
+          if (!used) unused += 1;
+          d.role = used ? "comp" : "unused";
+          d.display = fmt(d.price) + " " + currency + (used ? "" : "\n(not used)");
+          d.tip = d.label + " · " + fmt(d.price) + " " + currency + (used ? "" : " · not used in the valuation");
+        }
+      } else {
+        d.role = "attribute";
+        d.display = d.label;
+      }
+    });
+    els.edges.forEach(({data: d}) => {
+      d.toTarget = d.source === targetId || d.target === targetId;
+      d.display = d.kind === "similar" && d.toTarget ? Math.round(d.weight * 100) + "%" : "";
+    });
+
+    status.textContent = comps
+      ? comps + " similar listing" + (comps === 1 ? "" : "s") + " in the knowledge graph"
+        + (unused ? " (" + unused + " not used in the valuation)" : "") + ". Click a listing to open it; drag to rearrange."
+      : "No comparable listings in the knowledge graph yet: only this lead and its attributes are shown.";
+
+    const cy = cytoscape({
+      container: box,
+      elements: els,
+      userZoomingEnabled: false,
+      boxSelectionEnabled: false,
+      // Fixed positions for a wide box: the lead in the middle, comparables on an ellipse round it
+      // (best match at the top), attributes in columns to the left and right.
+      layout: {name: "preset", padding: 28, fit: true, positions: place(els, targetId)},
+      minZoom: 0.3,
+      maxZoom: 1.6,
+      style: [
+        {selector: "node", style: {
+          "label": "data(display)", "text-wrap": "wrap", "text-max-width": 140, "font-size": 11,
+          "color": "#1e293b", "text-valign": "bottom", "text-margin-y": 4,
+          "text-background-color": "#f8fafc", "text-background-opacity": 0.85, "text-background-padding": 2}},
+        {selector: 'node[role = "target"]', style: {
+          "shape": "star", "width": 58, "height": 58, "background-color": "#047857",
+          "border-width": 3, "border-color": "#022c22", "font-weight": "bold", "font-size": 12, "z-index": 10}},
+        {selector: 'node[role = "comp"]', style: {
+          "shape": "ellipse", "width": 30, "height": 30, "background-color": "#0284c7",
+          "border-width": 2, "border-color": "#0c4a6e"}},
+        {selector: 'node[role = "unused"]', style: {
+          "shape": "ellipse", "width": 26, "height": 26, "background-color": "#ffffff",
+          "border-width": 2, "border-style": "dashed", "border-color": "#94a3b8", "color": "#64748b"}},
+        {selector: 'node[role = "attribute"]', style: {
+          "shape": "round-rectangle", "width": "label", "height": "label", "padding": 6,
+          "background-color": "#e2e8f0", "border-width": 1, "border-color": "#94a3b8",
+          "text-valign": "center", "text-margin-y": 0, "font-size": 10, "color": "#334155",
+          "text-background-opacity": 0}},
+        {selector: "edge", style: {"curve-style": "straight", "line-color": "#cbd5e1", "width": 1, "opacity": 0.7}},
+        {selector: 'edge[kind = "has"]', style: {"line-style": "dotted", "line-color": "#94a3b8"}},
+        {selector: 'edge[kind = "similar"][?toTarget]', style: {
+          "width": "mapData(weight, 0.5, 1, 1.5, 9)", "line-color": "#475569", "opacity": 0.9,
+          "label": "data(display)", "font-size": 10, "color": "#334155",
+          "text-background-color": "#ffffff", "text-background-opacity": 1, "text-background-padding": 2}},
+        {selector: 'edge[kind = "similar"][!toTarget]', style: {"width": 1, "line-color": "#e2e8f0"}},
+      ],
+    });
+
+    const clickable = 'node[kind = "lead"][!is_target]';
+    cy.on("tap", clickable, (evt) => { window.location.href = leadUrl(evt.target.data("lead_id")); });
+    cy.on("mouseover", clickable, (evt) => { box.style.cursor = "pointer"; box.title = evt.target.data("tip"); });
+    cy.on("mouseout", clickable, () => { box.style.cursor = ""; box.title = ""; });
+  }
+
+  function place(els, targetId) {
+    const weight = {};
+    els.edges.forEach(({data: d}) => {
+      if (d.kind === "similar" && d.toTarget) weight[d.source === targetId ? d.target : d.source] = d.weight;
+    });
+    const leads = els.nodes.filter((n) => n.data.kind === "lead" && n.data.id !== targetId)
+      .sort((a, b) => (weight[b.data.id] || 0) - (weight[a.data.id] || 0));
+    const attrs = els.nodes.filter((n) => n.data.kind !== "lead");
+    const pos = {};
+    if (targetId) pos[targetId] = {x: 0, y: 0};
+    const rx = 190, ry = 125;
+    leads.forEach((n, i) => {
+      const a = -Math.PI / 2 + (2 * Math.PI * i) / leads.length;
+      pos[n.data.id] = {x: rx * Math.cos(a), y: ry * Math.sin(a)};
+    });
+    const sides = [attrs.filter((_, i) => i % 2 === 0), attrs.filter((_, i) => i % 2 === 1)];
+    sides.forEach((col, side) => col.forEach((n, j) => {
+      pos[n.data.id] = {x: (side ? 1 : -1) * (rx + 170), y: (j - (col.length - 1) / 2) * 70};
+    }));
+    return pos;
+  }
+})();
+</script>

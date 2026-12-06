@@ -10,7 +10,7 @@
     {% endif %}
   </div>
 
-  {% if note %}<p class="mb-3 text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2">{{ note }}</p>{% endif %}
+  {# The outcome note of pursue / approve / read is shown as a banner at the top of lead.html (WP 4B). #}
 
   {% if not deal %}
     <form method="post" action="{{ url_for('fund.pursue', lead_id=lead.id) }}" class="flex flex-wrap items-end gap-3 text-sm">
