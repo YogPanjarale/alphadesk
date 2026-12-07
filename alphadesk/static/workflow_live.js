@@ -72,7 +72,8 @@
     style.update();
 
     // ---- moving dashes on active, attack and new-rule edges ----
-    setInterval(function () {
+    // (a headless model, as on the Workflow page, is drawn by flow_canvas.js, which animates them in CSS)
+    if (!cy.headless()) setInterval(function () {
       if (document.hidden) return;
       const moving = cy.edges(".flow-on, .attack, .rule-new, .replay-edge");
       if (!moving.length) return;
@@ -284,6 +285,29 @@
       "line-color": "#cbd5e1", "target-arrow-color": "#cbd5e1", "arrow-scale": 1.2}},
   ];
 
+  // dark mode for the compact graph: lanes, wires and the "working" border follow the page theme
+  const COMPACT_DARK = [
+    {selector: "node.not_built", style: {"color": "#cbd5e1"}},
+    {selector: "node.lane", style: {"background-color": "#111a2b", "border-color": "#26334a", "color": "#8d9bb0"}},
+    {selector: "node.lane_seller", style: {"background-color": "#1b1533", "border-color": "#8b5cf6"}},
+    {selector: "edge", style: {"line-color": "#334155", "target-arrow-color": "#334155"}},
+  ];
+  const COMPACT_DARK_LIVE = [
+    {selector: "node.live-active", style: {"border-color": "#94a3b8"}},
+    {selector: "node.live-working", style: {"border-color": "#f8fafc"}},
+    {selector: "edge.flow-on", style: {"line-color": "#f8fafc", "target-arrow-color": "#f8fafc"}},
+  ];
+
+  function themeCompact(cy) {
+    // Cytoscape lets later rules win whatever the selector, so re-state everything in order:
+    // base colours, then the live states on top (the label rule from attach() is left alone)
+    const dark = window.AlphadeskTheme && window.AlphadeskTheme.isDark();
+    let style = cy.style();
+    COMPACT_STYLE.slice(1).concat(dark ? COMPACT_DARK : [], LIVE_STYLE, dark ? COMPACT_DARK_LIVE : [])
+      .forEach(function (rule) { style = style.selector(rule.selector).style(rule.style); });
+    style.update();
+  }
+
   function mountCompact(el, opts) {
     if (typeof cytoscape === "undefined") {
       el.innerHTML = '<p class="p-4 text-sm text-slate-500">The graph library couldn\'t load. ' +
@@ -298,6 +322,8 @@
       cy.on("mouseover", function () { el.style.cursor = "pointer"; });
       window.addEventListener("resize", function () { cy.fit(undefined, 8); });
       attach(cy, Object.assign({compact: true}, opts));
+      themeCompact(cy);
+      window.addEventListener("alphadesk:theme", function () { themeCompact(cy); });
       window.alphadeskCompact = cy;
     });
   }

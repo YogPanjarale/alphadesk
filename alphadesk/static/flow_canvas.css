@@ -1,0 +1,388 @@
+/* The Workflow page's node editor (static/flow_canvas.js). Light values here, dark ones under html.dark.
+   States are never colour alone: cards also show a word (✓ built, ⚙ working, ⚠ caught…) and wires a label. */
+
+.afc {
+  --afc-bg: #f6f8fb;
+  --afc-dot: #d5dce6;
+  --afc-card: #ffffff;
+  --afc-card-border: #e2e8f0;
+  --afc-ink: #0f172a;
+  --afc-muted: #64748b;
+  --afc-lane: rgba(241, 245, 249, 0.75);
+  --afc-lane-border: #d8e0ea;
+  --afc-seller-lane: rgba(245, 243, 255, 0.8);
+  --afc-flow: #94a3b8;
+  --afc-guard: #0891b2;
+  --afc-approval: #059669;
+  --afc-data: #d97706;
+  --afc-seller: #7c3aed;
+  --afc-rule: #d97706;
+  --afc-rulenew: #16a34a;
+  --afc-active: #0f172a;
+  --afc-attack: #dc2626;
+  --afc-replay: #2563eb;
+  --afc-sel: #2563eb;
+  --afc-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 16px -6px rgba(15, 23, 42, 0.16);
+  --afc-shadow-up: 0 2px 4px rgba(15, 23, 42, 0.08), 0 14px 30px -10px rgba(15, 23, 42, 0.28);
+  --afc-right: 0px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--afc-bg);
+  background-image: radial-gradient(var(--afc-dot) 1.2px, transparent 1.3px);
+  background-size: 20px 20px;
+  cursor: default;
+  touch-action: none;
+  outline: none;
+  font-family: inherit;
+}
+html.dark .afc {
+  --afc-bg: #0a101c;
+  --afc-dot: #1c2638;
+  --afc-card: #131c2e;
+  --afc-card-border: #27344c;
+  --afc-ink: #e8edf5;
+  --afc-muted: #8d9bb0;
+  --afc-lane: rgba(30, 41, 59, 0.32);
+  --afc-lane-border: #222e44;
+  --afc-seller-lane: rgba(124, 58, 237, 0.09);
+  --afc-flow: #5b6b84;
+  --afc-guard: #22d3ee;
+  --afc-approval: #34d399;
+  --afc-data: #fbbf24;
+  --afc-seller: #a78bfa;
+  --afc-rule: #fbbf24;
+  --afc-rulenew: #4ade80;
+  --afc-active: #f8fafc;
+  --afc-attack: #f87171;
+  --afc-replay: #60a5fa;
+  --afc-sel: #60a5fa;
+  --afc-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 8px 20px -8px rgba(0, 0, 0, 0.7);
+  --afc-shadow-up: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 18px 36px -12px rgba(0, 0, 0, 0.85);
+}
+.afc [hidden] { display: none !important; }
+.afc:focus-visible { box-shadow: inset 0 0 0 2px var(--afc-sel); }
+.afc.afc-dragging-pan, .afc.afc-dragging-wire { cursor: grabbing; }
+.afc.afc-dragging-nodes, .afc.afc-dragging-lane { cursor: grabbing; }
+.afc.afc-dragging-nodes .afc-node, .afc.afc-dragging-lane .afc-node { transition: none; }
+
+.afc-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
+.afc-lanes, .afc-labels, .afc-nodes { position: absolute; left: 0; top: 0; }
+.afc-wires { position: absolute; overflow: visible; pointer-events: none; }
+
+/* ---------- lanes ---------- */
+.afc-lane {
+  position: absolute;
+  border-radius: 22px;
+  background: var(--afc-lane);
+  border: 1.5px solid var(--afc-lane-border);
+}
+.afc-lane-head {
+  position: absolute; left: 14px; top: 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--afc-muted);
+  padding: 3px 9px 3px 5px; border-radius: 8px;
+  cursor: grab; user-select: none; white-space: nowrap;
+}
+.afc-lane-head:hover { background: var(--afc-card); box-shadow: var(--afc-shadow); color: var(--afc-ink); }
+.afc-grip { opacity: .55; font-size: 13px; letter-spacing: 0; }
+.afc-lane.lane_seller { background: var(--afc-seller-lane); border: 2px dashed var(--afc-seller); }
+.afc-lane.lane_seller .afc-lane-head { color: var(--afc-seller); }
+.afc-locked .afc-lane-head { cursor: default; }
+
+/* ---------- cards ---------- */
+.afc-node {
+  position: absolute;
+  width: 212px; height: 76px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: var(--afc-card);
+  border: 1px solid var(--afc-card-border);
+  box-shadow: var(--afc-shadow);
+  color: var(--afc-ink);
+  cursor: grab;
+  user-select: none;
+  transition: box-shadow .18s ease, opacity .25s ease, transform .18s ease, border-color .18s ease;
+  outline: none;
+}
+.afc-locked .afc-node { cursor: pointer; }
+.afc-node::before {
+  content: ""; position: absolute; left: 12px; right: 12px; top: -1px; height: 3px;
+  border-radius: 0 0 4px 4px; background: var(--kc, #64748b);
+}
+.afc-node:hover, .afc-node.hov { transform: translateY(-2px); box-shadow: var(--afc-shadow-up); }
+.afc-node:focus-visible { box-shadow: 0 0 0 2px var(--afc-bg), 0 0 0 4px var(--afc-sel), var(--afc-shadow-up); }
+.afc-node.sel { border-color: var(--afc-sel); box-shadow: 0 0 0 1px var(--afc-sel), 0 0 0 5px color-mix(in srgb, var(--afc-sel) 22%, transparent), var(--afc-shadow-up); }
+.afc-node.nb { border-color: color-mix(in srgb, var(--kc, var(--afc-sel)) 60%, var(--afc-card-border)); }
+
+.afc-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 0 10px; min-width: 0; }
+.afc-icon {
+  flex: none; width: 34px; height: 34px; border-radius: 10px;
+  display: grid; place-items: center; font-size: 18px; line-height: 1;
+  background: color-mix(in srgb, var(--kc, #64748b) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kc, #64748b) 30%, transparent);
+}
+.afc-titles { min-width: 0; flex: 1; }
+.afc-title { font-size: 13.5px; font-weight: 650; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.afc-sub { font-size: 11px; color: var(--afc-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.afc-foot { display: flex; align-items: center; gap: 5px; padding: 6px 12px 0 54px; height: 18px; }
+.afc-badge { font-size: 10.5px; line-height: 1; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+.afc-status { color: var(--afc-muted); background: color-mix(in srgb, var(--afc-muted) 12%, transparent); }
+.afc-live:empty { display: none; }
+.afc-live { font-weight: 650; background: color-mix(in srgb, var(--afc-muted) 14%, transparent); }
+.afc-count { margin-left: auto; font-size: 10.5px; color: var(--afc-muted); font-variant-numeric: tabular-nums; }
+
+.afc-node.s-partial { border: 1.5px dashed #f59e0b; }
+.afc-node.s-partial .afc-status { color: #b45309; background: rgba(245, 158, 11, .14); }
+html.dark .afc-node.s-partial .afc-status { color: #fcd34d; }
+.afc-node.s-not_built { border-style: dashed; opacity: .62; }
+.afc-node.s-not_built .afc-icon { filter: grayscale(1); }
+
+/* ports: shown on hover and when selected, like a node editor */
+.afc-port {
+  position: absolute; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--afc-card); border: 2px solid var(--kc, var(--afc-rule));
+  opacity: 0; transition: opacity .15s; pointer-events: none; box-sizing: border-box;
+}
+.afc-port.l { left: -5px; top: calc(50% - 4.5px); }
+.afc-port.r { right: -5px; top: calc(50% - 4.5px); }
+.afc-port.t { top: -5px; left: calc(50% - 4.5px); }
+.afc-port.b { bottom: -5px; left: calc(50% - 4.5px); }
+.afc-node:hover .afc-port, .afc-node.sel .afc-port, .afc-node.hov .afc-port, .afc-node.nb .afc-port { opacity: 1; }
+
+/* rule cards (added by the Risk agent) */
+.afc-node.afc-rule {
+  width: 164px; height: 50px; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  background: color-mix(in srgb, var(--afc-rule) 13%, var(--afc-card));
+  border: 1.5px solid var(--afc-rule); --kc: var(--afc-rule); cursor: pointer;
+}
+.afc-node.afc-rule::before { display: none; }
+.afc-node.afc-rule.rule-pending { border-style: dashed; }
+.afc-rule-text {
+  font-size: 11px; font-weight: 600; line-height: 1.3; color: var(--afc-ink); white-space: pre-line;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.afc-node.afc-rule { animation: afc-pop-in .35s ease-out; }
+
+/* live states (workflow_live.js sets these classes on the model; they arrive here as-is) */
+.afc-node.live-active { border-color: color-mix(in srgb, var(--afc-muted) 70%, transparent); }
+.afc-node.live-active .afc-live { color: var(--afc-muted); }
+.afc-node.live-working { border-color: var(--afc-active); box-shadow: 0 0 0 2px var(--afc-active), var(--afc-shadow-up); }
+.afc-node.live-working .afc-live { background: var(--afc-active); color: var(--afc-card); }
+.afc-node.live-working::after {
+  content: ""; position: absolute; inset: -6px; border-radius: 18px; pointer-events: none;
+  border: 2px solid transparent; border-top-color: var(--afc-active); border-right-color: var(--afc-active);
+  animation: afc-spin 1.1s linear infinite; opacity: .55;
+}
+.afc-node.live-alert { border-color: var(--afc-attack); box-shadow: 0 0 0 2px var(--afc-attack), 0 0 22px -2px color-mix(in srgb, var(--afc-attack) 55%, transparent); animation: afc-shake .45s ease-in-out 1; }
+.afc-node.live-alert .afc-live { background: var(--afc-attack); color: #fff; }
+.afc-node.pulse { box-shadow: 0 0 0 3px #facc15, 0 0 26px 2px rgba(250, 204, 21, .65); }
+
+/* replay ("follow one deal") */
+.afc-node.replay-dim { opacity: .2; }
+.afc-node.replay-seen { opacity: 1; border-color: var(--afc-replay); box-shadow: 0 0 0 2px var(--afc-replay), var(--afc-shadow); }
+.afc-node.replay-current { box-shadow: 0 0 0 3px var(--afc-replay), 0 0 30px 2px color-mix(in srgb, var(--afc-replay) 55%, transparent); animation: afc-breathe 1.1s ease-in-out infinite; }
+
+/* page highlight (side panel open), filters and trace */
+.afc-node.faded, .afc-node.kind-off, .afc-node.trace-dim { opacity: .14; }
+.afc-node.picked { border-color: var(--afc-sel); box-shadow: 0 0 0 2px var(--afc-sel), var(--afc-shadow-up); }
+.afc-node.trace-root { box-shadow: 0 0 0 3px var(--afc-sel), var(--afc-shadow-up); }
+.afc-node.trace-on { border-color: var(--afc-sel); }
+
+/* ---------- wires ---------- */
+.afc-line {
+  fill: none; stroke: var(--afc-flow); stroke-width: 2; stroke-linecap: round;
+  marker-end: url(#afc-m-flow); transition: opacity .25s ease, stroke-width .15s ease;
+}
+.afc-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+.afc-edge { transition: opacity .25s ease; }
+.afc-edge.k-guard .afc-line { stroke: var(--afc-guard); stroke-width: 2.6; marker-end: url(#afc-m-guard); }
+.afc-edge.k-approval .afc-line { stroke: var(--afc-approval); stroke-dasharray: 7 5; marker-end: url(#afc-m-approval); }
+.afc-edge.k-data .afc-line { stroke: var(--afc-data); stroke-dasharray: 1 5; stroke-width: 2.4; marker-end: url(#afc-m-data); }
+.afc-edge.k-seller .afc-line { stroke: var(--afc-seller); marker-end: url(#afc-m-seller); }
+.afc-edge.k-rule .afc-line { stroke: var(--afc-rule); stroke-dasharray: 1 5; stroke-width: 2.4; marker-end: url(#afc-m-rule); }
+.afc-arrow-flow { fill: var(--afc-flow); }
+.afc-arrow-guard { fill: var(--afc-guard); }
+.afc-arrow-approval { fill: var(--afc-approval); }
+.afc-arrow-data { fill: var(--afc-data); }
+.afc-arrow-seller { fill: var(--afc-seller); }
+.afc-arrow-rule { fill: var(--afc-rule); }
+.afc-arrow-rulenew { fill: var(--afc-rulenew); }
+.afc-arrow-active { fill: var(--afc-active); }
+.afc-arrow-attack { fill: var(--afc-attack); }
+.afc-arrow-replay { fill: var(--afc-replay); }
+.afc-arrow-hl { fill: var(--afc-sel); }
+
+.afc-edge.hl .afc-line, .afc-edge.picked-wire .afc-line { stroke-width: 3.6; }
+.afc-hovering .afc-edge:not(.hl) { opacity: .28; }
+.afc-hovering .afc-node:not(.hov):not(.nb):not(.sel) { opacity: .55; }
+.afc-hovering .afc-node.faded:not(.hov):not(.nb), .afc-hovering .afc-node.trace-dim:not(.hov):not(.nb) { opacity: .14; }
+.afc-edge.faded, .afc-edge.kind-off, .afc-edge.trace-dim, .afc-edge.replay-dim { opacity: .08; }
+.afc-edge.trace-on .afc-line { stroke: var(--afc-sel); stroke-width: 3; marker-end: url(#afc-m-hl); }
+
+.afc-dot { display: none; pointer-events: none; }
+.afc-edge.flow-on .afc-line, .afc-edge.replay-edge .afc-line, .afc-edge.attack .afc-line, .afc-edge.rule-new .afc-line {
+  stroke-width: 3.6; stroke-dasharray: 10 7; animation: afc-dash .55s linear infinite;
+}
+.afc-edge.flow-on { opacity: 1 !important; }
+.afc-edge.flow-on .afc-line { stroke: var(--afc-active); marker-end: url(#afc-m-active); }
+.afc-edge.flow-on .afc-dot { display: block; fill: var(--afc-active); }
+.afc-edge.replay-edge { opacity: 1 !important; }
+.afc-edge.replay-edge .afc-line { stroke: var(--afc-replay); marker-end: url(#afc-m-replay); }
+.afc-edge.replay-edge .afc-dot { display: block; fill: var(--afc-replay); }
+.afc-edge.attack { opacity: 1 !important; }
+.afc-edge.attack .afc-line { stroke: var(--afc-attack); marker-end: url(#afc-m-attack); }
+.afc-edge.attack .afc-dot { display: block; fill: var(--afc-attack); }
+.afc-edge.attack-flash .afc-line { stroke-width: 6; }
+.afc-edge.rule-new .afc-line { stroke: var(--afc-rulenew); marker-end: url(#afc-m-rulenew); }
+.afc-edge.rule-new .afc-dot { display: block; fill: var(--afc-rulenew); }
+
+/* wire labels */
+.afc-elabel {
+  position: absolute; transform: translate(-50%, -50%);
+  font-size: 10.5px; line-height: 1; padding: 3px 7px; border-radius: 999px; white-space: nowrap;
+  background: var(--afc-card); color: var(--afc-muted); border: 1px solid var(--afc-card-border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06); cursor: pointer; user-select: none;
+  transition: opacity .25s ease;
+}
+.afc-elabel.k-guard { color: var(--afc-guard); }
+.afc-elabel.k-approval { color: var(--afc-approval); }
+.afc-elabel.k-data, .afc-elabel.k-rule { color: var(--afc-data); }
+.afc-elabel.k-seller { color: var(--afc-seller); }
+.afc-elabel.hl, .afc-elabel.picked-wire { color: var(--afc-ink); border-color: var(--afc-sel); font-weight: 600; z-index: 2; }
+.afc-hovering .afc-elabel:not(.hl) { opacity: .25; }
+.afc-elabel.faded, .afc-elabel.kind-off, .afc-elabel.trace-dim, .afc-elabel.replay-dim { opacity: .06; }
+.afc-elabel.attack { color: #fff; background: var(--afc-attack); border-color: var(--afc-attack); font-weight: 700; opacity: 1 !important; }
+.afc-elabel.rule-new { color: var(--afc-rulenew); border-color: var(--afc-rulenew); font-weight: 700; }
+.afc-elabel.flow-on { color: var(--afc-ink); border-color: var(--afc-active); font-weight: 600; opacity: 1 !important; }
+.afc.no-labels .afc-elabel:not(.attack):not(.hl):not(.picked-wire) { display: none; }
+.afc.afc-far .afc-elabel:not(.attack):not(.hl):not(.picked-wire) { display: none; }
+
+/* ---------- overlay UI ---------- */
+.afc-ui { position: absolute; z-index: 5; color: var(--afc-ink); }
+.afc-top { left: 12px; right: calc(12px + var(--afc-right)); top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+.afc-top > * { pointer-events: auto; }
+.afc-search { position: relative; width: 250px; }
+.afc-search input {
+  width: 100%; box-sizing: border-box; height: 36px; padding: 0 12px 0 32px; font-size: 13px;
+  border-radius: 10px; border: 1px solid var(--afc-card-border); background: var(--afc-card) !important;
+  color: var(--afc-ink) !important; box-shadow: var(--afc-shadow); outline: none;
+}
+.afc-search input:focus { border-color: var(--afc-sel); box-shadow: 0 0 0 3px color-mix(in srgb, var(--afc-sel) 22%, transparent); }
+.afc-search-icon { position: absolute; left: 11px; top: 8px; font-size: 16px; color: var(--afc-muted); pointer-events: none; }
+.afc-results {
+  position: absolute; left: 0; right: 0; top: 42px; margin: 0; padding: 4px; list-style: none;
+  background: var(--afc-card); border: 1px solid var(--afc-card-border); border-radius: 12px; box-shadow: var(--afc-shadow-up);
+  max-height: 320px; overflow: auto;
+}
+.afc-result { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.afc-result[aria-selected="true"], .afc-result:hover { background: color-mix(in srgb, var(--afc-sel) 14%, transparent); }
+.afc-result-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.afc-result-kind { font-size: 11px; color: var(--afc-muted); }
+.afc-none { color: var(--afc-muted); cursor: default; }
+
+.afc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.afc-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; font-size: 12px;
+  border-radius: 999px; border: 1px solid var(--afc-card-border); background: var(--afc-card); color: var(--afc-ink);
+  box-shadow: var(--afc-shadow); cursor: pointer; transition: opacity .15s, background .15s;
+}
+.afc-chip:hover { border-color: var(--afc-muted); }
+.afc-chip[aria-pressed="false"] { opacity: .5; text-decoration: line-through; }
+.afc-chip-dot { width: 10px; height: 10px; border-radius: 3px; }
+.afc-chip.k-agent .afc-chip-dot { background: #2563eb; }
+.afc-chip.k-code .afc-chip-dot { background: #475569; }
+.afc-chip.k-store .afc-chip-dot { background: #d97706; }
+.afc-chip.k-sim .afc-chip-dot { background: #7c3aed; }
+.afc-chip.k-human .afc-chip-dot { background: #059669; border-radius: 50%; }
+html.dark .afc-chip.k-code .afc-chip-dot { background: #94a3b8; }
+
+.afc-tools {
+  left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 2px; padding: 4px;
+  background: var(--afc-card); border: 1px solid var(--afc-card-border); border-radius: 12px; box-shadow: var(--afc-shadow);
+}
+.afc-tool {
+  width: 34px; height: 30px; border-radius: 8px; font-size: 15px; line-height: 1; color: var(--afc-ink);
+  display: grid; place-items: center; cursor: pointer; background: transparent;
+}
+.afc-tool:hover { background: color-mix(in srgb, var(--afc-muted) 16%, transparent); }
+.afc-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--afc-sel) 18%, transparent); color: var(--afc-sel); }
+.afc-tool:focus-visible { outline: 2px solid var(--afc-sel); outline-offset: 1px; }
+.afc-zoom { font-size: 10.5px; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--afc-muted); }
+.afc-sep { height: 1px; margin: 3px 4px; background: var(--afc-card-border); }
+
+.afc-minimap {
+  right: calc(12px + var(--afc-right)); bottom: 12px; width: 220px; height: 140px; border-radius: 12px; cursor: crosshair;
+  background: color-mix(in srgb, var(--afc-card) 88%, transparent); border: 1px solid var(--afc-card-border); box-shadow: var(--afc-shadow);
+  backdrop-filter: blur(6px);
+}
+.afc-hint {
+  left: calc((100% - var(--afc-right)) / 2); bottom: 14px; transform: translateX(-50%); font-size: 11px; color: var(--afc-muted);
+  background: color-mix(in srgb, var(--afc-card) 85%, transparent); border: 1px solid var(--afc-card-border);
+  border-radius: 999px; padding: 5px 12px; white-space: nowrap; pointer-events: none; backdrop-filter: blur(6px);
+}
+@media (max-width: 1100px) { .afc-hint { display: none; } }
+.afc.afc-inset .afc-hint { display: none; }
+.afc-toast {
+  left: calc((100% - var(--afc-right)) / 2); top: 58px; transform: translateX(-50%); font-size: 12.5px; padding: 7px 14px; border-radius: 10px;
+  background: var(--afc-ink); color: var(--afc-bg); box-shadow: var(--afc-shadow-up);
+}
+.afc-marquee { position: absolute; z-index: 4; border: 1px solid var(--afc-sel); background: color-mix(in srgb, var(--afc-sel) 10%, transparent); border-radius: 4px; pointer-events: none; }
+
+.afc-menu, .afc-pop {
+  min-width: 220px; padding: 5px; background: var(--afc-card); border: 1px solid var(--afc-card-border);
+  border-radius: 12px; box-shadow: var(--afc-shadow-up); animation: afc-pop-in .12s ease-out;
+}
+.afc-menu-item { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 13px; color: var(--afc-ink); cursor: pointer; background: transparent; }
+.afc-menu-item:hover, .afc-menu-item:focus { background: color-mix(in srgb, var(--afc-sel) 14%, transparent); outline: none; }
+.afc-pop { padding: 12px 14px; max-width: 300px; }
+.afc-pop-title { font-weight: 650; font-size: 13.5px; }
+.afc-pop-arrow { color: var(--afc-muted); }
+.afc-pop-what { margin-top: 4px; font-size: 13px; }
+.afc-pop-kind { margin-top: 6px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--afc-muted); }
+.afc-pop-swatch { width: 18px; height: 3px; border-radius: 2px; background: var(--afc-flow); }
+.afc-pop.k-guard .afc-pop-swatch { background: var(--afc-guard); }
+.afc-pop.k-approval .afc-pop-swatch { background: var(--afc-approval); }
+.afc-pop.k-data .afc-pop-swatch, .afc-pop.k-rule .afc-pop-swatch { background: var(--afc-data); }
+.afc-pop.k-seller .afc-pop-swatch { background: var(--afc-seller); }
+.afc-pop-attack { margin-top: 8px; font-size: 12.5px; font-weight: 650; color: var(--afc-attack); }
+.afc-pop-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.afc-pop-btn { font-size: 12px; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--afc-card-border); color: var(--afc-ink); background: transparent; cursor: pointer; }
+.afc-pop-btn:hover { border-color: var(--afc-sel); color: var(--afc-sel); }
+
+.afc-help {
+  left: 60px; bottom: 12px; width: 380px; padding: 12px 14px; font-size: 12.5px;
+  background: var(--afc-card); border: 1px solid var(--afc-card-border); border-radius: 12px; box-shadow: var(--afc-shadow-up);
+}
+.afc-help-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.afc-help-head button { color: var(--afc-muted); cursor: pointer; background: transparent; }
+.afc-help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+.afc-help dt { font-weight: 600; white-space: nowrap; }
+.afc-help dd { margin: 0; color: var(--afc-muted); }
+
+/* ---------- motion ---------- */
+@keyframes afc-dash { to { stroke-dashoffset: -17; } }
+@keyframes afc-spin { to { transform: rotate(360deg); } }
+@keyframes afc-shake { 0%, 100% { translate: 0; } 25% { translate: -3px; } 75% { translate: 3px; } }
+@keyframes afc-breathe { 50% { box-shadow: 0 0 0 3px var(--afc-replay), 0 0 12px 0 color-mix(in srgb, var(--afc-replay) 35%, transparent); } }
+@keyframes afc-pop-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .afc *, .afc *::after { animation: none !important; transition: none !important; }
+}
+
+
+/* ---------- the legend under the canvas ---------- */
+.afc-legend line { stroke-width: 2.4; stroke-linecap: round; }
+.afc-legend .lg-flow { stroke: #94a3b8; }
+.afc-legend .lg-guard { stroke: #0891b2; stroke-width: 3; }
+.afc-legend .lg-approval { stroke: #059669; stroke-dasharray: 7 5; }
+.afc-legend .lg-data { stroke: #d97706; stroke-dasharray: 1 5; stroke-width: 3; }
+.afc-legend .lg-seller { stroke: #7c3aed; }
+.afc-legend .lg-attack { stroke: #dc2626; stroke-dasharray: 10 7; stroke-width: 3; animation: afc-dash .55s linear infinite; }
+html.dark .afc-legend .lg-flow { stroke: #64748b; }
+html.dark .afc-legend .lg-guard { stroke: #22d3ee; }
+html.dark .afc-legend .lg-approval { stroke: #34d399; }
+html.dark .afc-legend .lg-data { stroke: #fbbf24; }
+html.dark .afc-legend .lg-seller { stroke: #a78bfa; }
+html.dark .afc-legend .lg-attack { stroke: #f87171; }

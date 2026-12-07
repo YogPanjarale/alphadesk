@@ -42,6 +42,7 @@ Read these before changing anything:
 - Live updates use HTMX polling of a partial route (see `fund/inbox.html` and `/inbox/threads`).
 - When a page is finished, replace its `todo(...)` placeholder.
 - Never use colour alone to show status. Add a word or icon (for example "🔥 Urgent", "⚠ injection").
+- Dark mode comes from `static/theme.css`, which gives each Tailwind colour class a dark value. Use plain classes (no `dark:` variants needed); if you use a light colour class that isn't in `theme.css` yet, add it there (`tests/test_flow_editor_dark_mode.py` lists any that are missing).
 
 ## When a package is done
 

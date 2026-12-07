@@ -8,11 +8,12 @@
          class="px-3 py-2 rounded-lg hover:bg-slate-800 {% if request.endpoint == endpoint %}bg-slate-800 text-white{% endif %}">{{ label }}</a>
     {% endfor %}
     <div class="mt-auto pt-6 space-y-2 text-xs text-slate-400">
+      {% include "_theme_switch.html" %}
       <a href="{{ url_for('seller.contacts') }}" target="_blank" class="block hover:text-white">Open Seller Sim ↗</a>
       <p title="Stored in UTC, shown in the server's local time zone">🕒 Times are local ({{ tz_label }})</p>
       <p>Simulated sellers and trades: nothing real leaves the app.</p>
     </div>
   </aside>
-  <main class="flex-1 min-w-0 p-8 max-w-6xl">{% block content %}{% endblock %}</main>
+  <main class="flex-1 min-w-0 p-8 {% block main_width %}max-w-6xl{% endblock %}">{% block content %}{% endblock %}</main>
 </div>
 {% endblock %}

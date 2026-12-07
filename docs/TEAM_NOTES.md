@@ -110,6 +110,7 @@ Last updated: 7 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
 | Response format of Alpha Vantage `GOLD_SILVER_HISTORY` and `COPPER` | 2E | Only `WTI` was checked live. The parser accepts `value`, `price` or `close`. |
 | Finnhub's terms (non-commercial free tier?) | R6 | Only matters if we add stocks. |
 | eBay live search | 2A | Tested against a fake only. Nobody has eBay keys yet. |
+| Workflow node editor on the demo laptop and projector | 7D, 12B | Checked in Chrome at 1280 and 1440 px wide, light and dark. Not checked: Safari / Firefox, touch screens, a projector's contrast in dark mode. |
 
 ## 4. How to use what's built (2A–8E)
 
@@ -455,13 +456,31 @@ Last updated: 7 December 2026 (after 1D, R6, 2A–2E, 3A–3E, 7A–7F, 8D–E, 
   only deck** (decided 7 Dec, Rushil): an earlier 11-slide draft (`AlphaDesk_Presentation.pptx`, `SLIDES_DRAFT.md`)
   was never committed and is dropped.
 - **Still by hand:** 11B (record the backup video), 12B (rehearse twice, 5 minutes), 12C (submit before 14 Dec).
+- **Workflow node editor + dark mode (7 Dec, `tests/test_flow_editor_dark_mode.py`):**
+  - The Workflow page is now a node editor (`static/flow_canvas.js` + `.css`): drag cards (snap to grid, Alt =
+    free), drag a lane's title to move the lane, scroll to zoom, Shift-drag to select several, right-click a card to
+    **trace upstream / downstream**, click a wire for what it carries, search (`/`), kind filter chips, minimap,
+    lock, labels, full screen. Press `?` on the canvas for every key.
+  - How it works: `/workflow/graph.json` fills a **headless** Cytoscape model (it must be created with
+    `layout: {name: "preset"}`, or every node sits at 0,0); `workflow_live.js` changes that model exactly as
+    before (live states, replay, attack wires, rule cards), and `flow_canvas.js` redraws on every model event.
+    The dashboard's small graph is still drawn by Cytoscape.
+  - Dragged positions are saved **in that browser only** (localStorage). "↺ Reset layout" goes back to the
+    positions in `workflow_graph.py`. If the demo laptop shows a strange layout, press ↺ before presenting.
+  - Each node has an icon in `workflow_graph.ICONS`; a new node needs one (a test checks).
+  - **Dark mode:** ☀ Light / ☾ Dark / ◐ Auto in the sidebar (and in the Seller Sim header). Auto follows the
+    computer; the choice is kept per browser. `static/theme.css` gives every Tailwind colour class used in the
+    templates a dark value, so templates need no `dark:` variants. **If you use a new light colour class**
+    (say `bg-stone-50`), add it to `theme.css`; the test names any class that is missing.
+  - **Re-run `scripts/screenshots.py`** if the deck should show the new Workflow page (slide 1 uses
+    `12-workflow.png`). The screenshot browser follows the computer's theme unless it is told otherwise.
 
 - If you change a snapshot listing (title or price), re-label it in `data/eval/labelled.json`;
   `tests/test_10a_evaluation.py` fails when a listing has no label.
 
 ## 5. Process notes
 
-- One branch per package; merge to `main` only when `pytest` passes (currently 713 tests, all green, after 10E, 11A,
-  11C and 12A; the 4 deck tests are skipped without python-pptx).
+- One branch per package; merge to `main` only when `pytest` passes (currently 719 tests, all green, after 10E, 11A,
+  11C, 12A and the node editor + dark mode; deck tests are skipped without python-pptx).
 - Packages taken so far: see the ✅ and names in `docs/PLAN.md`. Write your name **before** starting.
 - The **Team** table in `README.md` is still empty. Everyone should add their name and ID (needed for the slides in 12A).

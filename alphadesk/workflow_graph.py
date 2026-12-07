@@ -228,6 +228,17 @@ EDGES: list[Edge] = [
 
 NODE_BY_ID = {n.id: n for n in NODES}
 
+# One icon per node for the node-editor view (static/flow_canvas.js). Decoration only: every card also says its
+# name and its kind in words.
+ICONS = {
+    "plugins": "🧩", "scout": "🔭", "appraiser": "🏷️", "portfolio_manager": "📊", "closer": "🤝",
+    "reader": "📖", "scheduler": "⏰", "guard": "🛡️", "risk_agent": "⚖️", "rulebook": "📜",
+    "rule_engine": "🚦", "fund_policy": "🏦", "human": "🧑‍💼", "llm": "🧠", "market_data": "📡",
+    "market_watcher": "👀", "playbook": "📘", "simulator": "🧪", "market_analyst": "📈",
+    "channel": "✉️", "personas": "🎭", "seller_human": "🙋",
+}
+KIND_ICONS = {"agent": "🤖", "code": "⚙️", "store": "🗄️", "sim": "🌐", "human": "🧑"}
+
 
 # ---------- built or not ----------
 
@@ -349,6 +360,7 @@ def elements(counts: bool = True) -> dict:
         data = node_info(node)
         data["color"] = KINDS[node.kind]["color"]
         data["shape"] = KINDS[node.kind]["shape"]
+        data["icon"] = ICONS.get(node.id, KIND_ICONS[node.kind])
         if node.lane:
             data["parent"] = node.lane
         if counts:

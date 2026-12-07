@@ -1,0 +1,6 @@
+{# Light / Dark / Auto (follows the computer). static/theme.js wires the buttons and sets aria-pressed. #}
+<div class="theme-switch {{ extra_class|default('') }}" role="group" aria-label="Colour theme">
+  <button type="button" data-theme-choice="light" aria-pressed="false" title="Light theme">☀ Light</button>
+  <button type="button" data-theme-choice="dark" aria-pressed="false" title="Dark theme">☾ Dark</button>
+  <button type="button" data-theme-choice="system" aria-pressed="false" title="Follow the computer's setting">◐ Auto</button>
+</div>

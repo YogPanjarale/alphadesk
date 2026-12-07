@@ -3,7 +3,10 @@
 {% block body %}
 <header class="bg-emerald-700 text-white px-6 py-4 flex justify-between">
   <a href="{{ url_for('seller.contacts') }}" class="font-bold text-lg">Seller Sim</a>
-  <span class="text-sm opacity-80">Testing only · dummy sellers · times are local ({{ tz_label }})</span>
+  <div class="flex items-center gap-4">
+    <span class="text-sm opacity-80">Testing only · dummy sellers · times are local ({{ tz_label }})</span>
+    {% include "_theme_switch.html" %}
+  </div>
 </header>
 <main class="p-6 max-w-3xl mx-auto">{% block content %}{% endblock %}</main>
 {% endblock %}
