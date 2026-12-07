@@ -17,7 +17,7 @@ What it does:
      markets now (fake news blocked, suggestions, sim trades) -> wait for a result and the playbook change ->
      Workflow replay of the MacBook deal. The stubborn seller's flat is pursued too, so the Deals board shows a
      walk-away. Ids (leads, deals, drafts) are read from the server's SQLite file, read-only.
-  3. Screenshots each page with headless Chrome (Edge as a fallback), 1440 px wide (the Deals board 1920), into
+  3. Screenshots each page with headless Chrome (Edge as a fallback), 1440 px wide (the Deals board 1920) at 2x pixel density (2880 px PNGs, sharp on slides), into
      docs/media/screenshots/ with the file names the slides use (SCENES below), and shrinks the PNGs with Pillow
      if it is installed.
   4. Stops the server (also on Ctrl+C or an error) and deletes the temporary folder.
@@ -45,12 +45,13 @@ OUT_DIR = ROOT / "docs" / "media" / "screenshots"
 DIAGRAM = ROOT / "docs" / "media" / "architecture.svg"
 PORT = 5113
 WIDTH = 1440
+SCALE = 2  # device pixel ratio: a 1440 px wide page is saved 2880 px wide, so text stays sharp on slides
 BROWSERS = [r"C:\Program Files\Google\Chrome\Application\chrome.exe",
             r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
             r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
             r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
             "google-chrome", "chromium", "chromium-browser", "microsoft-edge"]
-SHRINK_ABOVE = 900_000  # bytes: a bigger PNG is reduced to a 256-colour palette (UI screenshots stay sharp)
+SHRINK_ABOVE = 3_000_000  # bytes: a bigger PNG is reduced to a 256-colour palette (UI screenshots stay sharp)
 
 
 @dataclass(frozen=True)
@@ -350,10 +351,11 @@ def find_browser(explicit: str | None = None) -> str:
 
 
 def chrome_command(browser: str, url: str, out: Path, height: int, budget: int, profile: Path,
-                   width: int = WIDTH) -> list[str]:
+                   width: int = WIDTH, scale: int = SCALE) -> list[str]:
+    """`width` x `height` are CSS pixels (the layout); the PNG is `scale` times that."""
     return [browser, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--window-size={width},{height}",
             f"--virtual-time-budget={budget}", f"--screenshot={out}", f"--user-data-dir={profile}",
-            "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--force-device-scale-factor=1",
+            "--no-first-run", "--no-default-browser-check", "--disable-extensions", f"--force-device-scale-factor={scale}",
             "--disable-features=Translate,OptimizationHints,MediaRouter", "--disable-background-networking",
             "--disable-sync", "--metrics-recording-only", url]
 
@@ -371,7 +373,15 @@ def shrink(png: Path) -> None:
             img.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(png, optimize=True)
 
 
-def make_shooter(base: str, browser: str, out_dir: Path, profile: Path, only: set | None = None):
+def with_theme(path: str, theme: str | None) -> str:
+    """Add ?theme=light|dark (static/theme.js) so the shots don't follow the computer's dark-mode setting."""
+    if not theme:
+        return path
+    return path + ("&" if "?" in path else "?") + "theme=" + theme
+
+
+def make_shooter(base: str, browser: str, out_dir: Path, profile: Path, only: set | None = None,
+                 scale: int = SCALE, theme: str | None = "light"):
     by_file = {s.file: s for s in SCENES}
 
     def shoot(file: str, ids: dict) -> None:
@@ -385,7 +395,8 @@ def make_shooter(base: str, browser: str, out_dir: Path, profile: Path, only: se
             return
         out = out_dir / file
         out.unlink(missing_ok=True)
-        cmd = chrome_command(browser, base + path, out, scene.height, scene.budget, profile, scene.width)
+        cmd = chrome_command(browser, base + with_theme(path, theme), out, scene.height, scene.budget, profile,
+                             scene.width, scale)
         try:
             subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
         except subprocess.TimeoutExpired:
@@ -408,8 +419,7 @@ def render_diagram(browser: str, svg: Path = DIAGRAM, scale: int = 2) -> Path | 
     work = Path(tempfile.mkdtemp(prefix="alphadesk-diagram-"))
     try:
         png.unlink(missing_ok=True)
-        cmd = chrome_command(browser, svg.resolve().as_uri(), png, 900, 2000, work, 1600)
-        cmd[cmd.index("--force-device-scale-factor=1")] = f"--force-device-scale-factor={scale}"
+        cmd = chrome_command(browser, svg.resolve().as_uri(), png, 900, 2000, work, 1600, scale=scale)
         subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
     finally:
         time.sleep(1)
@@ -430,6 +440,9 @@ def main(argv=None) -> int:
     ap.add_argument("--only", nargs="*", help="Only (re)write these files, e.g. 04-lead.png (the demo still runs)")
     ap.add_argument("--diagram", action="store_true", help="Only render docs/media/architecture.svg to PNG")
     ap.add_argument("--no-diagram", action="store_true", help="Don't render the architecture diagram")
+    ap.add_argument("--scale", type=int, default=SCALE, help="Device pixel ratio (default 2: sharp on slides)")
+    ap.add_argument("--theme", choices=["light", "dark", "system"], default="light",
+                    help="Page theme (default light, to match the white slides; system = the computer's setting)")
     args = ap.parse_args(argv)
 
     browser = find_browser(args.browser)
@@ -443,7 +456,8 @@ def main(argv=None) -> int:
     try:
         server.start()
         play(Desk(server), make_shooter(server.base, browser, args.out, work / "profile",
-                                        set(args.only) if args.only else None))
+                                        set(args.only) if args.only else None, args.scale,
+                                        None if args.theme == "system" else args.theme))
     except KeyboardInterrupt:
         log("Stopped by Ctrl+C.")
         return 130

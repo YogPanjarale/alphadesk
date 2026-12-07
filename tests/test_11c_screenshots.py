@@ -46,7 +46,7 @@ def test_every_required_screenshot_is_a_real_png(shots):
         assert path.is_file(), f"missing {name}: run python scripts/screenshots.py"
         width, height = png_size(path)
         scene = next(s for s in shots.SCENES if s.file == name)
-        assert width == scene.width and height == scene.height, name
+        assert width == scene.width * shots.SCALE and height == scene.height * shots.SCALE, name
         assert path.stat().st_size > 20_000, f"{name} looks blank"
 
 

@@ -8,6 +8,9 @@
  *   AlphadeskTheme.isDark()     true when the page is dark right now
  *   AlphadeskTheme.set(choice)  pick one; fires a window "alphadesk:theme" event ({detail: {dark, choice}})
  *
+ * ?theme=light or ?theme=dark in the URL forces that theme for the page without saving it (scripts/screenshots.py
+ * uses it so the slides' screenshots don't depend on the computer's setting).
+ *
  * Any element with data-theme-choice="light|dark|system" becomes a button for that choice, and gets
  * aria-pressed so the current one is announced (not shown by colour alone).
  * Colours: static/theme.css maps the Tailwind classes the templates use to dark values, so templates don't need
@@ -58,20 +61,26 @@
     return apply(choice, true);
   }
 
-  apply(stored(), false);
+  var forced = null;
+  try {
+    forced = new URLSearchParams(window.location.search).get("theme");
+  } catch (e) { /* very old browser: no override */ }
+  if (forced !== "light" && forced !== "dark") forced = null;
+
+  apply(forced || stored(), false);
 
   if (media) {
-    var onSystem = function () { if (stored() === "system") apply("system", true); };
+    var onSystem = function () { if (!forced && stored() === "system") apply("system", true); };
     if (media.addEventListener) media.addEventListener("change", onSystem); else if (media.addListener) media.addListener(onSystem);
   }
   // another tab changed it
-  window.addEventListener("storage", function (e) { if (e.key === KEY) apply(stored(), true); });
+  window.addEventListener("storage", function (e) { if (e.key === KEY && !forced) apply(stored(), true); });
 
   document.addEventListener("click", function (e) {
     var btn = e.target.closest ? e.target.closest("[data-theme-choice]") : null;
     if (btn) set(btn.dataset.themeChoice);
   });
-  document.addEventListener("DOMContentLoaded", function () { syncButtons(stored()); });
+  document.addEventListener("DOMContentLoaded", function () { syncButtons(forced || stored()); });
 
   window.AlphadeskTheme = {
     get: stored,

@@ -293,11 +293,15 @@ def crop_region(iw, ih, focus, box_aspect):
     return max(0, x0), max(0, y0), min(iw, x1), min(ih, y1)
 
 
+PAGE_WIDTH = 1440  # screenshots are of a 1440 px wide page; `focus` is in that page's pixels
+
+
 def picture(slide, media, name, x, y, w, h, missing, focus=None):
     """Insert media/name in the box, or a labelled grey placeholder if the file is missing.
 
-    Without `focus` the whole picture is fitted inside the box. With `focus` = (x0, y0, x1, y1) in the picture's
-    pixels, that part is cropped to the box's shape and fills it, so a full-page screenshot stays readable."""
+    Without `focus` the whole picture is fitted inside the box. With `focus` = (x0, y0, x1, y1) in page pixels
+    (a 1440 px wide page, whatever the PNG's pixel density: scripts/screenshots.py saves them at 2x), that part
+    is cropped to the box's shape and fills it, so a full-page screenshot stays readable."""
     path = Path(media) / name
     label = Path(name).name
     if path.is_file():
@@ -305,7 +309,8 @@ def picture(slide, media, name, x, y, w, h, missing, focus=None):
         with Image.open(path) as im:
             iw, ih = im.size
         if focus:
-            cx0, cy0, cx1, cy1 = crop_region(iw, ih, focus, w / h)
+            k = iw / PAGE_WIDTH
+            cx0, cy0, cx1, cy1 = crop_region(iw, ih, tuple(v * k for v in focus), w / h)
             pic = slide.shapes.add_picture(str(path), Inches(x), Inches(y), Inches(w), Inches(h))
             pic.crop_left, pic.crop_right = cx0 / iw, 1 - cx1 / iw
             pic.crop_top, pic.crop_bottom = cy0 / ih, 1 - cy1 / ih
@@ -394,7 +399,7 @@ def build(out=DEFAULT_OUT, media=DEFAULT_MEDIA):
         {"text": "App Development · December 2026", "size": 20},
         {"text": "Team of 5: names and IDs on slide 13", "size": SMALL, "color": MUTED},
     ], space_after=4)
-    picture(s, media, "screenshots/12-workflow.png", 6.75, 1.9, 6.15, 3.45, missing, focus=(262, 345, 1322, 925))
+    picture(s, media, "screenshots/12-workflow.png", 6.75, 1.9, 6.15, 3.45, missing, focus=(312, 286, 1410, 902))
     notes(s, """
 PRESENTER 1 (slides 1–3, about 1 minute in total; this slide ~10 s)
 Hi, we're [team]. This is AlphaDesk: the deal desk of a fund, run by a team of AI agents.
