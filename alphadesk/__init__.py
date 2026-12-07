@@ -6,12 +6,32 @@ from .config import DEFAULT_SETTINGS, Config
 from .models import Setting, db
 
 
+def _sqlite_waits_instead_of_failing(dbapi_conn, _record) -> None:
+    """SQLite allows one writer at a time. The scheduler jobs (negotiation, persona replies, simulator) and page
+    requests write at the same moment, which raised "database is locked". WAL lets readers work while one
+    connection writes, and busy_timeout makes a writer wait up to 30 s for the lock instead of failing at once."""
+    import sqlite3
+
+    if not isinstance(dbapi_conn, sqlite3.Connection):
+        return
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA busy_timeout = 30000")
+    cur.execute("PRAGMA journal_mode = WAL")  # a no-op ("memory") for in-memory test databases
+    cur.execute("PRAGMA synchronous = NORMAL")  # safe with WAL, and faster
+    cur.close()
+
+
 def create_app(config: dict | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_object(Config)
     if config:
         app.config.update(config)
     db.init_app(app)
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    if not event.contains(Engine, "connect", _sqlite_waits_instead_of_failing):
+        event.listen(Engine, "connect", _sqlite_waits_instead_of_failing)
 
     from .fund import bp as fund_bp
     from .seller import bp as seller_bp
