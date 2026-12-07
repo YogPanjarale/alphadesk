@@ -114,6 +114,10 @@ Flask · HTMX · Tailwind CSS · SQLite (Flask-SQLAlchemy) · LangGraph · Chrom
 
 There's no front-end build step, and the front-end libraries are stored in `alphadesk/static/vendor/`.
 
+### How the code fits together
+
+![AlphaDesk code architecture](docs/media/code-architecture.png)
+
 ## Project layout
 
 ```

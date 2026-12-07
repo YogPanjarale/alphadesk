@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>AlphaDesk code architecture (sketch)</title>
+<style>
+  * { margin: 0; padding: 0; }
+  body { width: 1600px; height: 900px; background: #fbfaf7; }
+  svg { display: block; }
+  text { font-family: "Segoe Print", "Comic Sans MS", "Ink Free", cursive; fill: #1d1d1d; }
+  .t { font-size: 27px; font-weight: 700; }
+  .s { font-size: 18px; fill: #3b3b3b; }
+  .box { stroke: #1d1d1d; stroke-width: 3; filter: url(#rough); }
+  .arrow { stroke: #1d1d1d; stroke-width: 3; fill: none; stroke-linecap: round; marker-end: url(#head); }
+  .dash { stroke-dasharray: 10 8; }
+</style></head>
+<body>
+<svg width="1600" height="900" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="5"/>
+    </filter>
+    <marker id="head" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M1,1 L11,6 L1,11" fill="none" stroke="#1d1d1d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- title -->
+  <text x="60" y="78" style="font-size:46px;font-weight:700">AlphaDesk · how the code fits together</text>
+  <path d="M62,94 C300,88 520,100 760,90" stroke="#f2b134" stroke-width="7" fill="none" stroke-linecap="round" filter="url(#rough)"/>
+
+  <!-- row 1: browser -> flask -->
+  <rect class="box" x="60" y="140" width="420" height="120" rx="16" fill="#dbeafe"/>
+  <text class="t" x="85" y="188">🖥 Browser pages</text>
+  <text class="s" x="85" y="225">Jinja + HTMX + Tailwind</text>
+  <text class="s" x="85" y="250">no build step</text>
+
+  <path class="arrow" d="M488,200 C540,195 580,205 632,200"/>
+  <text class="s" x="505" y="185">clicks</text>
+
+  <rect class="box" x="640" y="140" width="420" height="120" rx="16" fill="#e9e3ff"/>
+  <text class="t" x="665" y="188">🌐 Flask app</text>
+  <text class="s" x="665" y="225">fund/  →  /     seller/  →  /seller</text>
+  <text class="s" x="665" y="250">+ CLI: seed-demo, scan, evaluate</text>
+
+  <!-- row 2: workflow -> agents -->
+  <path class="arrow" d="M850,268 C845,300 855,320 850,348"/>
+
+  <rect class="box" x="640" y="355" width="420" height="120" rx="16" fill="#ffe8cc"/>
+  <text class="t" x="665" y="403">🔀 LangGraph workflow</text>
+  <text class="s" x="665" y="440">+ scheduler (scan, replies,</text>
+  <text class="s" x="665" y="465">negotiation ticks)</text>
+
+  <path class="arrow" d="M632,415 C580,410 540,420 488,415"/>
+  <text class="s" x="520" y="400">runs</text>
+
+  <rect class="box" x="60" y="355" width="420" height="120" rx="16" fill="#d3f9d8"/>
+  <text class="t" x="85" y="403">🤖 8 AI agents</text>
+  <text class="s" x="85" y="440">Scout · Appraiser · Closer · Reader</text>
+  <text class="s" x="85" y="465">Risk · Portfolio · Market ×2</text>
+
+  <!-- safety bar -->
+  <path class="arrow" d="M270,483 C265,510 275,525 270,548"/>
+  <rect class="box" x="60" y="555" width="1000" height="95" rx="16" fill="#ffd6d6"/>
+  <text class="t" x="85" y="598">🛡 Safety, in code (not the LLM)</text>
+  <text class="s" x="85" y="632">guard.py checks all untrusted text · rules.py vetoes actions · trust.py asks a person</text>
+
+  <!-- row 3: services -->
+  <path class="arrow" d="M230,658 C225,690 235,705 230,728"/>
+  <path class="arrow" d="M560,658 C555,690 565,705 560,728"/>
+  <path class="arrow" d="M890,658 C885,690 895,705 890,728"/>
+
+  <rect class="box" x="60" y="735" width="320" height="120" rx="16" fill="#fff3bf"/>
+  <text class="t" x="85" y="783">🧠 llm.py</text>
+  <text class="s" x="85" y="818">→ Groq gpt-oss-120b</text>
+  <text class="s" x="85" y="843">JSON · retry · safe fallback</text>
+
+  <rect class="box" x="400" y="735" width="320" height="120" rx="16" fill="#fff3bf"/>
+  <text class="t" x="425" y="783">🗄 Data</text>
+  <text class="s" x="425" y="818">SQLite (every step logged)</text>
+  <text class="s" x="425" y="843">ChromaDB vectors</text>
+
+  <rect class="box" x="740" y="735" width="320" height="120" rx="16" fill="#fff3bf"/>
+  <text class="t" x="765" y="783">📨 Dummy channel</text>
+  <text class="s" x="765" y="818">nothing real is sent</text>
+  <text class="s" x="765" y="843">simulator for trades</text>
+
+  <!-- seller sim -->
+  <rect class="box dash" x="1150" y="560" width="390" height="295" rx="18" fill="#f3e8ff"/>
+  <text class="t" x="1175" y="608">🎭 Seller Sim</text>
+  <text class="s" x="1175" y="645">AI seller personas</text>
+  <text class="s" x="1175" y="672">(haggler, scammer, attacker…)</text>
+  <text class="s" x="1175" y="710">a teammate can take over</text>
+  <text class="s" x="1175" y="748">buyer agents never see</text>
+  <text class="s" x="1175" y="773">their secret prices</text>
+  <path class="arrow" d="M1068,800 C1100,795 1115,805 1142,800"/>
+  <path class="arrow" d="M1142,760 C1110,765 1095,755 1068,760" />
+
+  <!-- sticky note: how we built it -->
+  <g transform="rotate(2 1345 300)">
+    <rect class="box" x="1150" y="140" width="390" height="330" rx="6" fill="#fff9a8"/>
+    <text class="t" x="1175" y="190">🛠 How we built it</text>
+    <text class="s" x="1175" y="232">• one branch per task</text>
+    <text class="s" x="1175" y="267">• AI coding agents in</text>
+    <text class="s" x="1195" y="292">parallel (git worktrees)</text>
+    <text class="s" x="1175" y="327">• ~730 pytest tests</text>
+    <text class="s" x="1175" y="362">• mock mode: no key,</text>
+    <text class="s" x="1195" y="387">no internet needed</text>
+    <text class="s" x="1175" y="422">• 50 modules · 14k lines</text>
+  </g>
+</svg>
+</body></html>
